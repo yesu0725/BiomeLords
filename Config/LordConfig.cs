@@ -25,8 +25,10 @@ namespace BiomeLords.Config
         public static ConfigEntry<float>  FisherBoonBaitSaveChance;
         public static ConfigEntry<float>  HearthMasterMultiplier;
         public static ConfigEntry<float>  RefinersTouchChance;
-        public static ConfigEntry<float>  FallerValkyrieWeightCap;
-        public static ConfigEntry<int>    FallerValkyrieExtraRows;
+        public static ConfigEntry<float>  ChoosersReprieveCooldown;
+        public static ConfigEntry<float>  ChoosersReprieveShieldAbsorb;
+        public static ConfigEntry<float>  ChoosersReprieveShieldDuration;
+        public static ConfigEntry<float>  ValkyrieSightRadiusMultiplier;
         public static ConfigEntry<float>  ValkyrieRallyRadius;
         public static ConfigEntry<float>  ValkyrieRallyRestedSeconds;
         public static ConfigEntry<float>  FimbulHideSnowShedRadius;
@@ -89,16 +91,20 @@ namespace BiomeLords.Config
                       "Spinning Wheel or Eitr Refinery yields a bonus output item when one finishes " +
                       "near you. 0.5 = 50%."));
 
-            FallerValkyrieWeightCap = cfg.Bind("Blessings", "FallerValkyrieWeightCap", 1000f,
-                Admin("Featherweight (Fallen Valkyrie Lord): raised carry-weight cap, in units. " +
-                      "Below this you suffer NO over-encumbrance penalty — you walk, run, and " +
-                      "regenerate stamina normally with no encumbered animation. Only when your " +
-                      "load reaches this cap (1000) does the normal encumbered state kick in. " +
-                      "The inventory weight readout still shows your base capacity, not this cap."));
-            FallerValkyrieExtraRows = cfg.Bind("Blessings", "FallerValkyrieExtraRows", 2,
-                Admin("Featherweight: extra inventory rows granted while the blessing is active " +
-                      "(8 slots per row). When you switch to a different blessing, items left in " +
-                      "these extra rows are moved into a CargoCrate dropped at your feet."));
+            ChoosersReprieveCooldown = cfg.Bind("Blessings", "ChoosersReprieveCooldown", 900f,
+                Admin("Chooser's Reprieve (Fallen Valkyrie Lord): seconds between reprieves. When a " +
+                      "blow would kill you and the reprieve is ready, you are left at 1 HP instead. " +
+                      "900 = 15 minutes. Saved with your character, so logging out doesn't reset it."));
+            ChoosersReprieveShieldAbsorb = cfg.Bind("Blessings", "ChoosersReprieveShieldAbsorb", 200f,
+                Admin("Chooser's Reprieve: damage the Staff of Protection barrier raised by a reprieve " +
+                      "absorbs before it breaks. Like the staff's own barrier it gains +300 per world " +
+                      "level. 200 = a level-1 staff barrier. 0 disables the barrier."));
+            ChoosersReprieveShieldDuration = cfg.Bind("Blessings", "ChoosersReprieveShieldDuration", 60f,
+                Admin("Chooser's Reprieve: seconds the barrier lasts if nothing breaks it first. " +
+                      "60 = a level-1 staff barrier. 0 disables the barrier."));
+            ValkyrieSightRadiusMultiplier = cfg.Bind("Blessings", "ValkyrieSightRadiusMultiplier", 2f,
+                Admin("Valkyrie's Sight (Fallen Valkyrie Lord): multiplier on the radius of map you " +
+                      "reveal as you travel (vanilla 100 m). 2 = 200 m. 1 = vanilla."));
 
             FimbulHideSnowShedRadius = cfg.Bind("Blessings", "FimbulHideSnowShedRadius", 30f,
                 Admin("Fimbul Hide (Gammeltroll Lord): radius, in metres, within which your building " +
@@ -142,11 +148,10 @@ namespace BiomeLords.Config
                 "away from its vanilla spot. Positive = right, negative = left. 0 = vanilla. " +
                 "Drag the storage window in-game to set this automatically.");
 
-            StorageUiOffsetRows = cfg.Bind("UI", "StorageUiOffsetRows", 2f,
+            StorageUiOffsetRows = cfg.Bind("UI", "StorageUiOffsetRows", 0f,
                 "Vertical position of the chest/storage window, in inventory row heights " +
-                "below its vanilla spot. Positive = down, negative = up. The default of 2 " +
-                "drops it two rows clear of the player inventory so the Featherweight extra " +
-                "rows have room. 0 = vanilla (flush under the player inventory). " +
+                "below its vanilla spot. Positive = down, negative = up. " +
+                "0 = vanilla (flush under the player inventory). " +
                 "Drag the storage window in-game to set this automatically.");
 
             foreach (var lord in LordRegistry.All)

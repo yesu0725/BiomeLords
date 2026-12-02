@@ -1,6 +1,7 @@
 using HarmonyLib;
 using BiomeLords.Config;
 using BiomeLords.Phase1C;
+using BiomeLords.Phase1D;
 using BiomeLords.Util;
 
 namespace BiomeLords.Patches
@@ -12,21 +13,16 @@ namespace BiomeLords.Patches
     /// BlessingSystem; here we read it back and re-add the SE from the registry
     /// WITHOUT consuming any pedestal charges.
     ///
-    /// The SE is re-applied in a PREFIX, not a postfix, because of what vanilla
-    /// does inside Player.OnSpawned itself since Valheim 1.0: it calls
-    /// Player.SetInventorySize with the player's purchased row count, which sets the
-    /// grid height to exactly that and then drops every item beyond it on the
-    /// ground (Humanoid.DropInvalidItems). FeatherweightInventorySizePatch
-    /// intercepts that drop and re-asserts the Featherweight rows first — but it
-    /// can only know the blessing is active if the SE is already present, and
-    /// status effects are not saved with the character. Re-applying the SE before
-    /// the vanilla body runs is what lets the extra rows survive the vanilla resize.
+    /// The SE is re-applied in a PREFIX, before the vanilla OnSpawned body. Inside
+    /// it, Player.SetInventorySize runs Humanoid.DropInvalidItems, and on the first
+    /// spawn after 0.6.16 LegacyFeatherweightRows needs to know the character was
+    /// blessed by the Fallen Valkyrie to crate items left in the retired rows. It
+    /// reads the persisted name, so the order is not strictly required for that any
+    /// more, but anything else that checks the blessing during the spawn sees it.
     ///
-    /// The postfix then reconciles the Featherweight inventory rows: by spawn time
-    /// the load patch has pre-grown the inventory to a safe ceiling, so we set the
-    /// final height (expanded if Featherweight is active, base otherwise) and crate
-    /// any items left beyond it. Normally the DropInvalidItems interception has
-    /// already done this; the postfix is the safety net if another mod skipped it.
+    /// The postfix marks the retired rows as dealt with (so the rescue runs once per
+    /// character) and restores the Chooser's Reprieve countdown, since status effects
+    /// are not saved with the character.
     /// </summary>
     [HarmonyPatch(typeof(Player), nameof(Player.OnSpawned))]
     public static class Player_OnSpawned_BlessingPersistence
@@ -35,10 +31,6 @@ namespace BiomeLords.Patches
         public static void Prefix(Player __instance)
         {
             if (__instance != Player.m_localPlayer) return;
-
-            // Fresh Player instance / freshly loaded unique keys — drop any stale
-            // purchased-row cache before vanilla or we read the height.
-            FeatherweightInventory.InvalidateBaseHeight();
 
             var seName = BlessingSystem.GetActiveBlessing(__instance);
             if (!string.IsNullOrEmpty(seName) &&
@@ -59,9 +51,8 @@ namespace BiomeLords.Patches
         {
             if (__instance != Player.m_localPlayer) return;
 
-            // Match inventory height to blessing state (collapses extras if the
-            // blessing is no longer Featherweight).
-            FeatherweightInventory.Reconcile(__instance);
+            LegacyFeatherweightRows.MarkRetired(__instance);
+            ChoosersReprieveService.OnSpawned(__instance);
         }
     }
 }

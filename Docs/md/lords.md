@@ -425,45 +425,36 @@ burst on activation, all ability cooldowns ×0.6, continuous spark pulse every 0
 - Charred Bone (3–6)
 - Sulfur Stone (4–8)
 
-### Blessing — Featherweight
-A pure **hauling** blessing (`SE_FallerValkyrieLordSpirit`) — a marker SE with **no**
-`SE_Stats` modifiers. The Valkyrie's wings bear your burdens in two ways, both driven by
-runtime logic gated on the SE being active:
+### Blessing — Chooser's Reprieve
+The Valkyrie chooses who falls (`SE_FallerValkyrieLordSpirit`) — a marker SE with **no**
+`SE_Stats` modifiers. Two effects, both runtime logic gated on the SE being active:
 
-- **Raised carry-weight cap with no penalty** (`LordConfig.FallerValkyrieWeightCap`, default
-  **1000**). Vanilla keys every over-encumbrance penalty off `IsEncumbered()` →
-  `GetTotalWeight() > GetMaxCarryWeight()`. `FeatherweightEncumbrancePatch` postfixes
-  `Player.GetMaxCarryWeight` to report the cap, so **below 1000 you suffer nothing** — you
-  walk, run, dodge, regenerate stamina and auto-pickup normally with no encumbered
-  animation. Only **at** the cap does the normal encumbered state engage. The inventory
-  weight readout still shows your **base** capacity (e.g. 300/450 w/ Megingjord), not the
-  cap — a second postfix on `InventoryGui.UpdateInventoryWeight` rewrites the HUD number;
-  the cap is communicated through this tooltip / compendium instead (the tooltip reads the
-  configured cap and row count live via `BlessingTooltipPatch`, so it never drifts from the config).
-- **+2 inventory rows** (`LordConfig.FallerValkyrieExtraRows`, default 2 — 8 slots each),
-  via `FeatherweightInventory`, stacked **below** any rows the player bought from Haldor in
-  1.0 rather than replacing them (4 + 2 bought + 2 blessed = 8). The extra rows use the
-  **same** slot UI as the normal grid (built from the same `m_elementPrefab`);
-  `InventoryGui_Show_FeatherweightPanel` sizes the window through vanilla's own
-  `InventoryGui.SetInventorySize` so bought and blessed rows are framed identically. Because
-  Valheim doesn't persist inventory dimensions, the rows are restored each session:
-  `InventoryExpandLoadPatch` pre-grows the inventory before items load,
-  `FeatherweightInventorySizePatch` re-asserts them in front of vanilla's own row reset (which
-  would otherwise ground-drop them on every login), and the spawn re-apply reconciles the
-  height. **Switching to a different blessing** collapses the rows and
-  spills their contents into one or more **`CargoCrate`s** dropped at your feet (the same
-  crate a broken cart/ship leaves behind — `Container.DropAllItems`); a fresh crate is spawned
-  whenever one fills, so a full set of extra slots never overflows onto the ground. On
-  **death** the tombstone resizes to the expanded inventory (`MoveInventoryToGrave` copies
-  width/height), so nothing is lost.
+- **Chooser's Reprieve** (`ChoosersReprieveService`, `ChoosersReprievePatch`) — a blow that
+  would kill you leaves you at **1 HP** instead and raises **Valkyrie's Aegis**, the Staff of Protection's barrier with its own name and the trophy icon,
+  absorbing **200** damage (+300 per world level, as the staff) for up to **60 s**
+  (`ChoosersReprieveShieldAbsorb`, `ChoosersReprieveShieldDuration`), so the rest of the attack
+  (and burning or poison ticks) can't finish you. Then the
+  reprieve recharges for **15 minutes** (`ChoosersReprieveCooldown`, 900 s), shown on the HUD as
+  *Reprieve spent* with a countdown. The cooldown is saved with the character, so relogging or
+  dying doesn't reset it. Works against every kind of damage (melee, arrows, falls, burning,
+  poison).
+- **Valkyrie's Sight** (`ValkyrieSightPatch`) — as you travel, the map reveals land up to
+  **200 m** around you instead of vanilla's 100 m (`ValkyrieSightRadiusMultiplier`, 2×).
+
+The tooltip reads the cooldown, barrier strength and duration, and radius live from the config via
+`BlessingTooltipPatch`, so it never drifts from the server's values.
 
 **Ceremony VFX** — mounting a Lord trophy plays a non-green golden ceremony (rune swirl +
 golden pops + sparks ring) at the altar; drawing the blessing plays no extra VFX. None of the
 Lord ceremonies or Forsaken Powers use green effects (the green `fx_summon_start` summon burst
-is excluded everywhere).
+is excluded everywhere). A reprieve plays `fx_himminafl_aoe` + `vfx_lootspawn` on the player.
 
-> Featherweight no longer grants movement speed or fall-damage immunity — those were
-> removed in this rework.
+> **Replaced Featherweight in 0.6.16.** Featherweight (a 1,000 no-penalty carry cap plus
+> 2 extra inventory rows) duplicated Valheim 1.0's purchasable Haldor rows, overlapped
+> Moder, Megingjord and the Mead of Strength, and clashed with inventory mods. The SE name is
+> unchanged, so blessed characters keep the blessing; items left in the old rows are crated at
+> the player's feet on the first login (see
+> [systems.md § Retired Featherweight rows](systems.md#retired-featherweight-rows-0616)).
 
 ### Forsaken Power — Valkyrie's Rally (`GP_ValkyrieAscension`)
 A one-shot **group support burst** — a marker SE driven by `ValkyrieRallyService`. On

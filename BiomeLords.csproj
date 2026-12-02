@@ -74,20 +74,28 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <!-- Client-side testing profiles (Gale). Replaced the old r2modman profiles. -->
-    <GaleTestPluginPath>$(GaleProfilePath)\BepInEx\plugins\TaegukGaming-BiomeLords</GaleTestPluginPath>
-    <GalePluginPath>C:\Users\yesu0725\AppData\Roaming\com.kesomannen.gale\valheim\profiles\HB Test\BepInEx\plugins\TaegukGaming-BiomeLords</GalePluginPath>
+    <!-- Client-side testing profile (Gale "TG Mods Only", the same profile the reference
+         assemblies come from). Replaced the old r2modman profiles and, on 2026-11-30, the
+         deleted "HB Test" profile. -->
+    <GalePluginPath>$(GaleProfilePath)\BepInEx\plugins\TaegukGaming-BiomeLords</GalePluginPath>
     <DedicatedServerPluginPath>C:\Program Files (x86)\Steam\steamapps\common\Valheim dedicated modded test server\BepInEx\plugins\TaegukGaming-BiomeLords</DedicatedServerPluginPath>
   </PropertyGroup>
 
-  <!-- Deploy: the Gale "HB Test" profile and the local modded test dedicated server.
-       Every other profile (TG Mods Only, r2modman) is left alone on purpose - copy by
-       hand if a build is ever needed there. The server copy only warns on failure: a
-       running server holds the DLL open (MSB3021), and that must not fail the build. -->
+  <!-- Deploy: the Gale "TG Mods Only" profile and the local modded test dedicated server.
+       Every other profile is left alone on purpose - copy by hand if a build is ever
+       needed there. The server copy only warns on failure: a running server holds the DLL
+       open (MSB3021), and that must not fail the build.
+
+       Gale installs packages as HARD LINKS into its shared cache, so the profile's
+       BiomeLords.dll is the same file as the cached Thunderstore release. Copying over it
+       in place would rewrite the cache (and every other profile using that release), so
+       the old file is deleted first, which breaks the link, and the build lands as a new
+       standalone file. -->
   <Target Name="CopyToPlugins" AfterTargets="Build">
     <MakeDir Directories="$(GalePluginPath)" />
+    <Delete Files="$(GalePluginPath)\$(TargetFileName)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GalePluginPath)" />
-    <Message Text="Copied $(TargetFileName) to Gale HB Test profile" Importance="high" />
+    <Message Text="Copied $(TargetFileName) to Gale TG Mods Only profile" Importance="high" />
     <MakeDir Directories="$(DedicatedServerPluginPath)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DedicatedServerPluginPath)" Retries="0" ContinueOnError="WarnAndContinue" />
     <Message Text="Copied $(TargetFileName) to modded test dedicated server" Importance="high" Condition="'$(MSBuildLastTaskResult)' == 'true'" />

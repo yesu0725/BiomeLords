@@ -37,12 +37,13 @@ namespace BiomeLords.Util
             { StatusEffectFactory.FenringLordSpiritSE,   new[] { "WolfPelt", "WolfFang", "TrophyWolf" } },     // Pack Whisperer
             { StatusEffectFactory.LoxLordSpiritSE,       new[] { "CookedLoxMeat", "LoxMeat", "Barley" } },     // Hearth Master
             { StatusEffectFactory.SeekerLordSpiritSE,    new[] { "Coal", "Bronze", "Iron" } },                 // Refiner's Touch
-            { StatusEffectFactory.FallerValkyrieLordSpiritSE, new[] { "Feathers" } }, // Featherweight (overridden to Feather fall icon below)
+            { StatusEffectFactory.FallerValkyrieLordSpiritSE, new[] { "Feathers" } }, // Chooser's Reprieve (overridden to Feather fall icon below)
             { StatusEffectFactory.GammeltrollLordSpiritSE,    new[] { "BjornHide", "TrollHide", "WolfPelt" } }, // Fimbul Hide
 
             // ---- Sub-effects (state indicators) -----
             { SubEffectFactory.ForestSitSE, new[] { "Sheltered", "Shelter", "Rested" } },                       // Forest Sit → Sheltered SE
             { SubEffectFactory.PetrifiedSkinSE, new[] { "Stone", "Grausten" } },                                // Petrified Skin → stone
+            { SubEffectFactory.ReprieveSpentSE, new[] { "TrophyFallenValkyrie", "Feathers" } },                // Reprieve Spent → Valkyrie trophy
         };
 
         /// <summary>Run after ObjectDB is populated so item prefabs resolve.</summary>
@@ -67,7 +68,7 @@ namespace BiomeLords.Util
             }
             // Fallen Valkyrie SEs share the vanilla "Feather fall" buff icon
             // (from the Feather Cape) rather than a generic item icon — the
-            // weightless feather reads for both Featherweight (blessing) and
+            // Valkyrie's feather reads for both Chooser's Reprieve (blessing) and
             // Valkyrie's Rally (power). Overrides whatever the Map assigned.
             var feather = GetFeatherFallIcon();
             if (feather != null)

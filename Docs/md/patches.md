@@ -266,270 +266,70 @@ which dropped raw input ore instead of the refined output, skipped `ItemDrop.OnC
 (leaving an uninitialised ghost), and so appeared to do nothing. Always resolve `m_to` from
 the conversion table.
 
-## Featherweight (Fallen Valkyrie Lord blessing)
+## Chooser's Reprieve (Fallen Valkyrie Lord blessing)
 
-The Featherweight blessing (`SE_FallerValkyrieLordSpirit`) carries **no** `SE_Stats`
-modifiers — both halves are implemented by the patches below.
+The blessing (`SE_FallerValkyrieLordSpirit`) carries **no** `SE_Stats` modifiers — both of
+its effects are the patches below, gated on the SE being active on the local player. It
+replaced Featherweight (carry cap + extra inventory rows) in 0.6.16; see
+[systems.md § Chooser's Reprieve](systems.md#choosers-reprieve-fallen-valkyrie-lord-blessing)
+for the design and why every Featherweight inventory patch was removed.
 
-**Base height is not a constant (Valheim 1.0).** Vanilla now sells extra inventory rows at
-Haldor. The bought count is the player unique key `invrows` (`Player.InventoryRowsKey`,
-4..9) and `Player.SetInventorySize(rows)` applies it — on every spawn (`Player.OnSpawned`),
-on every purchase (`StoreGui.OnBuyItem`) and from the `inventorysize` console command:
+### `Character_ApplyDamage_ChoosersReprieve` (`Patches/ChoosersReprievePatch.cs`)
 
-```csharp
-rows = Mathf.Clamp(rows, 0, 9);
-m_inventory.SetHeight(rows);              // grid becomes EXACTLY the bought rows
-AddUniqueKeyValue("invrows", rows);
-InventoryGui.instance.SetInventorySize(rows);
-DropInvalidItems();                       // Humanoid: every item with y >= rows → ground
-```
+**Target:** `Character.ApplyDamage(HitData, bool, bool, DamageModifier)` prefix,
+`Priority.Last`, local player only  
+**What it does:** Delegates to `ChoosersReprieveService.BeforeDamage`. While the reprieve's
+barrier (`SE_ReprieveShield`) is up, a hit that still carries damage — a burning, poison or
+smoke tick, which calls `ApplyDamage` directly and so never reaches `SEMan.OnDamaged` — is handed
+to the barrier. On a lethal hit with the reprieve ready it calls
+`hit.ApplyModifier((health − 1) / incoming)` and lets vanilla apply the smaller hit, leaving the
+player at 1 HP, then raises the barrier and starts the cooldown. Anything else passes through
+untouched.  
+**Why `ApplyDamage`:** it is where every player HP loss ends up, after armour and resistances —
+`Character.RPC_Damage`, `SE_Burning`, `SE_Poison`, `SE_Smoke` and falls all call it — and it runs
+on the character's owner, which for a player is that player's own client.  
+**Gotcha — the last modifier:** vanilla still multiplies a player's hit by
+`Game.m_localDamgeTakenRate` (the world's damage-taken setting) *inside* `ApplyDamage`, so the
+lethal check uses `hit.GetTotalDamage() × m_localDamgeTakenRate`, not the raw total.  
+**Why `Priority.Last`:** another mod's prefix that changes the hit then runs first, so the
+lethal check sees the final number. Try/catch-wrapped: a failure lets vanilla run.
 
-`FeatherweightInventory.BaseHeight(Player)` is therefore the player's purchased count
-floored at `MinBaseHeight` (4, or 5 under ComfyQuickSlots), cached per `Player` instance
-(`TryGetUniqueKeyValue` splits every unique key on each call, and the capacity prefixes run
-per item per frame). Featherweight rows always sit **below** the purchased rows, so buying a
-row just moves the boundary down one: nothing is shuffled or lost. Every height path below
-(`Reconcile`, `Collapse`, `EnsureExpanded`, `FindExtraRowSlot`, the panel resize) is
-expressed against `BaseHeight(p)`, never a literal 4. `LoadCeiling` is
-`max(9, MinBaseHeight) + max(ExtraRows, 4)` because at `Inventory.Load` time neither the
-unique keys nor `m_customData` have been read yet (`Player.Load` order).
+### `Minimap_UpdateExplore_ValkyrieSight` (`Patches/ValkyrieSightPatch.cs`)
 
-### `Player_GetMaxCarryWeight_Featherweight` (`Patches/FeatherweightEncumbrancePatch.cs`)
+**Target:** `Minimap.UpdateExplore(float dt, Player player)` (private) prefix + finalizer  
+**What it does:** While the local player is blessed, multiplies `m_exploreRadius` (vanilla
+100 m) by `ValkyrieSightRadiusMultiplier` (default 2) for the one `Explore` call vanilla makes
+every `m_exploreInterval` (2 s); the finalizer restores the saved value through `__state`.  
+**Why temporary:** writing the field permanently would fight any map mod that sets its own
+radius; scaling it for the call and putting it back means such a mod keeps its value and is
+multiplied too.
 
-**Target:** `Player.GetMaxCarryWeight` postfix  
-**What it does:** While the blessing is active, raises the reported max carry weight to
-`LordConfig.FallerValkyrieWeightCap` (default 1000). Vanilla keys every over-encumbrance
-penalty off `IsEncumbered()` (`GetTotalWeight() > GetMaxCarryWeight()`), so this single
-postfix removes the slowdown, crouch-walk, run-lock, stamina-drain, dodge-lock and
-encumbered animation below the cap, and keeps auto-pickup working up to it — no other
-behaviour patches needed. Only raises the value, never clamps a legitimately higher one.  
-**Gotcha:** Vanilla never speed-gates *attacks* by encumbrance, so attack speed is unchanged
-either way.
+### `Humanoid_DropInvalidItems_LegacyFeatherweightRows` (`Patches/LegacyFeatherweightRowsPatch.cs`)
 
-### `InventoryGui_UpdateInventoryWeight_Featherweight` (same file)
-
-**Target:** `InventoryGui.UpdateInventoryWeight` postfix  
-**What it does:** Rewrites the HUD weight readout to show the player's **base** capacity
-(`m_maxCarryWeight` + `SEMan.ModifyMaxCarryWeight`, which excludes the cap since the SE adds
-no carry weight) instead of the raised 1000 cap. The cap is surfaced via the blessing
-tooltip/compendium, not the number.  
-**Gotcha:** `m_weight` is a `TMP_Text`; we set its `text` via reflection to avoid a
-compile-time dependency on `Unity.TextMeshPro`.
-
-### `Inventory_Load_FeatherweightExpand` (`Patches/InventoryExpandLoadPatch.cs`)
-
-**Target:** every `Inventory.Load` overload, prefix — selected by `TargetMethods()`.
-Valheim 1.0 added `Load(ZPackage, bool)` beside `Load(ZPackage)`, so a name-only
-`[HarmonyPatch(typeof(Inventory), nameof(Inventory.Load))]` now fails with
-`Ambiguous match`. The two bodies are identical and every vanilla caller
-(`Player`, `Container`, `ZDOMan`) uses the single-argument one, but hooking both costs
-nothing and doesn't bet on which one a future patch or another mod routes through.  
-**What it does:** Valheim saves item grid positions but **not** inventory dimensions, so the
-player inventory always reloads at 8×4 while items saved in Featherweight's rows arrive with
-`y ≥ 4`. This prefix detects the player inventory (name `"Inventory"` **or**
-`"ComfyQuickSlotsInventory"`, width 8 — see CQS note below) and pre-grows it to a safe
-ceiling **before** items are read, so `m_height` agrees with where those items sit. Height is
-then finalised on spawn.  
-**What it is *not*, as of 1.0:** this is not what keeps the extra-row items alive.
-`Inventory.Load` adds each item via `AddItem(int prefabHash, ItemData)`, whose
-`skipValidPositionCheck` defaults to **true**, and the bounds test it reaches is
-`y >= m_height && !skipValidPositionCheck` (`Inventory.cs:43`) — an out-of-grid row is
-accepted verbatim, so nothing is compacted or destroyed at load time. The items are destroyed
-later in the same spawn, by the `DropInvalidItems` call inside `Player.SetInventorySize`;
-`Humanoid_DropInvalidItems_Featherweight` is what actually rescues them. The pre-grow is kept
-because it makes the height truthful for the window between `Load` and `OnSpawned`, and
-because it costs nothing if that `skipValidPositionCheck` default ever flips back.  
-**Incompatible mods:** no-ops entirely (`FeatherweightInventory.GrowForLoad` returns
-immediately) when ExtraSlots or AzuExtendedPlayerInventory is loaded — see
-[systems.md § Incompatible slot-expansion mods](systems.md#incompatible-slot-expansion-mods-extraslots-azuextendedplayerinventory).
+**Target:** `Humanoid.DropInvalidItems` prefix, `Priority.First`, local player only  
+**What it does:** One-time migration from Featherweight. On the first spawn after 0.6.16, a
+character saved while blessed by the Fallen Valkyrie can have items below the grid; vanilla's
+`Player.SetInventorySize(invrows)` → `DropInvalidItems` (inside `Player.OnSpawned`) would throw
+them on the ground. `LegacyFeatherweightRows.RescueBeforeDrop` moves them into `CargoCrate`s
+at the player's feet first. Several default crates rather than one enlarged crate: a
+`Container` rebuilds its inventory from the **prefab** size on world reload, so an over-sized
+crate would lose the surplus. The crate prefab is `ZNetScene.GetPrefab("CargoCrate")`, falling
+back to the Cart's `Container.m_destroyedLootPrefab`; ground-drop only if neither exists.  
+**Scope:** runs once per character (the `OnSpawned` postfix sets
+`m_customData["BiomeLords.FeatherweightRowsRetired"]`), only when the saved blessing is the
+Fallen Valkyrie's, only on items vanilla is about to drop anyway, never with ExtraSlots /
+AzuExtendedPlayerInventory installed, and never on ComfyQuickSlots' row (`y == 4`).
+Try/catch-wrapped so it can never block the vanilla call.
 
 ### `Player_OnSpawned_BlessingPersistence` (`Patches/BlessingPersistencePatch.cs`)
 
 **Target:** `Player.OnSpawned` prefix **and** postfix (local player)  
 **What it does:** The **prefix** re-applies the persisted active blessing — stored in
-`Player.m_customData["biomelords.blessing"]` by `BlessingSystem` — from the SE registry
-(no pedestal charge consumed), so **all** blessings survive logout and death. It also
-invalidates the purchased-row cache (fresh `Player`, freshly loaded unique keys). The
-**postfix** calls `FeatherweightInventory.Reconcile` to set the final inventory height
-(expanded if Featherweight is active, base otherwise), crating any items left beyond it.  
-**Why the SE goes in a prefix:** since 1.0 the vanilla `OnSpawned` body itself calls
-`Player.SetInventorySize(invrows)` → `DropInvalidItems()`. `Humanoid_DropInvalidItems_Featherweight`
-(below) rescues the Featherweight rows from that drop, but it can only know the rows are
-wanted if the SE is already present — status effects are not saved with the character. With
-the SE applied in a postfix (as before 1.0) the rows were thrown on the ground before we ran.  
-**Crate logic:** Switching away from Featherweight (`BlessingSystem.RemoveOtherBlessings`)
-collapses the extra rows and spills their contents into one or more `CargoCrate`s at the
-player's feet, mirroring `Container.DropAllItems(m_destroyedLootPrefab)`. The prefab is
-fetched as `ZNetScene.GetPrefab("CargoCrate")`, falling back to the Cart's own
-`Container.m_destroyedLootPrefab`. **Overflow → more crates, not a bigger crate:** when a
-crate fills up a fresh one is spawned (fanned out in a small arc). We deliberately do *not*
-enlarge a single crate — a `Container` rebuilds its inventory from the **prefab** width/height
-on world reload, so an over-sized crate would lose the surplus items on reload. Ground-drop
-is only a last resort if the CargoCrate prefab can't be found at all.  
-**Incompatible mods:** `Reconcile`/`Collapse` (both funnel through `FeatherweightInventory.SetHeight`)
-no-op when ExtraSlots or AzuExtendedPlayerInventory is loaded, so BiomeLords never resizes the
-grid or crates items sitting in rows that actually belong to the other mod. See
-[systems.md § Incompatible slot-expansion mods](systems.md#incompatible-slot-expansion-mods-extraslots-azuextendedplayerinventory).
-
-### `Humanoid_DropInvalidItems_Featherweight` (`Patches/FeatherweightInventorySizePatch.cs`)
-
-**Target:** `Humanoid.DropInvalidItems` prefix, `Priority.First`, local player only  
-**What it does:** This is the destructive step at the end of vanilla's
-`Player.SetInventorySize` (see the section intro), and it is also what the `inventoryclean`
-console command calls. Left alone it was fatal: on login the load patch had just restored
-the Featherweight rows and their items, vanilla shrank the grid back to the bought count and
-threw everything in the extra rows onto the floor — before our `OnSpawned` postfix ran. Buying
-a row while blessed did the same in Haldor's camp.  
-The prefix invalidates the purchased-row cache (the key was written one line earlier), then —
-only if the blessing is active, or vanilla just set a height below `BaseHeight(p)` (the CQS
-5th row) — runs `FeatherweightInventory.Reconcile`, which sets the height to
-purchased + extra rows and **crates** anything genuinely beyond that (only possible when
-`ExtraRows` was lowered between sessions). By the time vanilla scans, nothing is out of
-bounds. An un-blessed player on a plain grid is left to vanilla entirely.  
-**Gotcha:** wrapped in try/catch so a failure can never block the vanilla call.  
-**Incompatible mods:** `Reconcile` funnels through `SetHeight`, which no-ops when ExtraSlots or
-AzuExtendedPlayerInventory is loaded.
-
-### `FeatherweightCapacityPatches` (`Patches/FeatherweightCapacityPatch.cs`)
-
-**Targets:** five `Inventory` prefixes (nested patch classes) —
-`CanAddItem(ItemData, int)`, `AddItem(ItemData)`,
-`AddItem(string, int, int, int, long, string, Vector2i, bool, bool, bool)`, `HaveEmptySlot()`,
-`GetEmptySlots()`. Each calls `FeatherweightInventory.EnsureExpanded(__instance)`.
-
-The string `AddItem` overload is matched by an explicit type array, so it is the one
-patch here that a vanilla signature change breaks silently — 1.0 appended
-`bool pickedUp, bool dropIfFullInv` and the patch was skipped
-(`Could not find method … parameters (string, int, int, int, long, string, Vector2i, bool)`)
-until the array was extended. When that happens crafting output stops landing in the
-Featherweight rows while every other path still works.
-
-**Why it exists.** Vanilla answers *"is there room?"* purely from `m_width * m_height`:
-
-| Vanilla method | Check |
-|---|---|
-| `CanAddItem` | `FindFreeStackSpace(...) + (m_width * m_height - m_inventory.Count) * maxStack >= stack` |
-| `HaveEmptySlot` | `m_inventory.Count < m_width * m_height` |
-| `GetEmptySlots` | `m_height * m_width - m_inventory.Count` |
-| `AddItem(ItemData)` | `FindEmptySlot(TopFirst(item))`, which scans `y` over `0 .. m_height` |
-
-If the height has drifted back to the vanilla 4, all of those report a full inventory
-while the extra rows sit visibly empty — auto-pickup (`Player.AutoPickup` gates on
-`CanAddItem`), manual pickup (`Humanoid.Pickup` → `AddItem` → `"$msg_noroom"`), crafting
-and container take-all all refuse. **Dragging an item in by hand still works**, because
-the explicit-position `AddItem(item, pos)` overload only checks `GetItemAt(x, y)` and never
-consults the height — which is exactly the asymmetry the bug report described.
-
-`Reconcile` alone can't hold the invariant: it runs on spawn and on a blessing change, so
-anything that rebuilds the inventory afterwards leaves the height stale until the next
-spawn. These prefixes re-assert it at the point of use instead.
-
-**Safety.** `EnsureExpanded` only ever **raises**, and only the local player's own
-inventory while the blessing is active. Lowering stays exclusive to `Reconcile`/`Collapse`,
-which crate the items beyond the new height first — a lowering call from here could
-silently strand or destroy them. Every prefix is try/catch-wrapped so a failure degrades to
-the un-corrected height rather than blocking a vanilla inventory operation.
-
-**Cost.** `EnsureExpanded` short-circuits on a single int compare when the height is already
-correct — the normal case — before touching `Player.m_localPlayer` or the status effect
-lookup. That matters because `CanAddItem` runs inside `Player.AutoPickup`'s per-frame sweep
-over nearby colliders. Container inventories cost two extra dereferences and no more.
-
-**Incompatible mods:** returns immediately when ExtraSlots or AzuExtendedPlayerInventory is
-loaded, like every other Featherweight height path.
-
-**Debugging:** with `DebugLogging` on, logs `inventory height had drifted to N, restoring to M`
-whenever it actually corrects something — the way to confirm the drift and see what triggers it.
-
-**Priority.** Every prefix carries `[HarmonyPriority(Priority.First)]`. ComfyQuickSlots
-prefixes four of the same five methods and returns `false` to answer them itself, and in
-Harmony 2 a prefix returning `false` skips the prefixes *after* it. At equal priority CQS
-loads first, so our height correction would never run under CQS at all. Going first also
-means CQS computes its own answer from the corrected height.
-
-### `FeatherweightEmptySlotPatches` (`Patches/FeatherweightEmptySlotPatch.cs`)
-
-**Targets:** `Inventory.FindEmptySlot` postfix (always), plus a `Prepare`-gated postfix on
-ComfyQuickSlots' own `QuickSlotsManager.GetEmptyInventorySlot(Inventory, bool)`, resolved by
-name through `AccessTools.TypeByName` so BiomeLords never references CQS at compile time.
-Both delegate to `FeatherweightInventory.FindExtraRowSlot`.
-
-**Why it exists.** Correct capacity is only half the job — the extra rows must also be
-*reachable*. `FeatherweightCapacityPatches` keeps `m_height` right, which is enough for
-vanilla because `FindEmptySlot` walks `m_height`. ComfyQuickSlots replaces that search
-(prefix returning `false`) with `GetEmptyInventorySlot`, which hardcodes `for (y = 0; y < 5;
-y++)` — the vanilla 4 rows plus its own armor/quickslot row. Its `CanAddItem` and
-`HasEmptyNonEquipmentSlot` replacements meanwhile compute `m_width * m_height - 5`, so they
-*do* count the Featherweight rows. Capacity said yes, the slot-finder returned `(-1, -1)`,
-and `AddItem` failed: with CQS installed the extra rows rendered and took hand-dragged items,
-but auto-pickup, `Humanoid.Pickup` and craft output all reported "inventory full" the moment
-rows 0-4 filled.
-
-Patching CQS's method rather than only `Inventory.FindEmptySlot` also covers its other caller,
-`Humanoid.UnequipItem`: that path checks `HasEmptyNonEquipmentSlot` (counts our rows, says
-yes) and then moves the armour to whatever `GetEmptyInventorySlot` returns — `(-1, -1)` with
-the base grid full, stranding the piece. The vanilla `FindEmptySlot` postfix stays as the
-mod-agnostic safety net: it runs after *any* prefix that replaced the search, whatever the
-plugin load order.
-
-**Safety.** Both postfixes act only when the slot-finder already came back empty-handed, and
-`FindExtraRowSlot` scans `y` over `BaseHeight(p) .. m_height` only — rows that exist solely
-because Featherweight is active. It never returns a base-grid slot, so another mod's reserved
-row is never at risk (CQS's armor/quickslot row is `y = 4`, below the `BaseHeight` of 5 that
-CQS's presence sets), and rows bought from Haldor are left to vanilla's own slot-finder. With the blessing inactive the scan range is empty and both are no-ops,
-as they are for container inventories and when an incompatible slot mod is loaded.
-
-### `InventoryGui_Show_FeatherweightPanel` (`Patches/FeatherweightInventoryUiPatch.cs`)
-
-**Target:** `InventoryGui.Show` postfix  
-**What it does:** Sizes the player panel so the extra Featherweight rows sit inside the
-normal frame — by calling vanilla's **own** routine, `InventoryGui.SetInventorySize(rows)`,
-with the grid's true height (`Inventory.GetHeight()`, purchased + Featherweight rows).
-Vanilla added that routine in 1.0 for the Haldor rows (`m_player.sizeDelta.y =
-m_playerHeight + (rows − 4) × m_invGridHeight`, from a baseline captured in `Awake`), but
-only ever calls it with the *purchased* count from `Player.SetInventorySize`, so on open the
-panel frames the bought rows and not ours. Re-running it with the full height on every
-`Show` makes purchased and Featherweight rows look identical, and it is idempotent when no
-Featherweight rows are active. The slots themselves need no work — `InventoryGrid` builds
-every cell from the same `m_elementPrefab` and auto-resizes the grid root.
-
-**Why not our own resize:** the pre-1.0 implementation cached `m_player.sizeDelta.y` on the
-first open as the "base" and stretched from there by `(height − 4)` rows. Under 1.0 vanilla
-has already stretched the panel for purchased rows before the first open, so that cache was
-wrong whenever the player had bought a row and the purchased rows were counted twice.
-
-**Skipped under CQS**, where the player backdrop is CQS's own `"ExtInvGrid"` image (re-sized
-every grid refresh by CQS, clobbering anything set here);
-`InventoryGrid_UpdateInventory_FeatherweightCqsBackdrop` handles that backdrop instead.
-
-**Scope:** this patch owns the **player** panel only. Keeping the chest window clear of the
-extra rows is a separate, mod-agnostic concern — see
-`InventoryGui_Show_StorageWindowPosition` below.  
-**Gotcha:** Fully defensive (try/catch, null-checks). If the panel hierarchy differs it
-degrades to "rows extend slightly past the frame" rather than throwing.  
-**Incompatible mods:** returns immediately (no panel/backdrop changes at all) when
-ExtraSlots or AzuExtendedPlayerInventory is loaded, since those mods already grow the player
-grid — without this guard `extraRows` would be computed as large and positive even though
-Featherweight itself contributes nothing, stretching a large empty backdrop below the real
-slots. See [systems.md § Incompatible slot-expansion mods](systems.md#incompatible-slot-expansion-mods-extraslots-azuextendedplayerinventory).
-
-### `InventoryGrid_UpdateInventory_FeatherweightCqsBackdrop` (`Patches/FeatherweightInventoryUiPatch.cs`)
-
-**Target:** `InventoryGrid.UpdateInventory` postfix, `[HarmonyAfter("com.bruce.valheim.comfyquickslots")]`  
-**What it does:** No-ops unless ComfyQuickSlots is loaded. CQS draws the player-inventory
-backdrop as its own `"ExtInvGrid"` image (cloned from vanilla `"Bkg"`) and re-applies a fixed
-size to it on every grid refresh: `height = 300 + 75·num`, `anchoredPosition.y = -35·num`,
-`width = 590`, with `num` hardcoded to `1` (the one armor/quickslot row CQS adds beyond
-vanilla's 4). That formula has no notion of Featherweight's extra rows, so they'd render
-below the frame. This patch re-applies the **same** formula to the **same** `"ExtInvGrid"`
-transform but with the true `num = player inventory height − FeatherweightInventory.VanillaHeight`
-(1 + any active Featherweight rows), running after CQS so its size is the one that sticks.
-Identifies the player's own grid via `InventoryGrid.GetInventory() == player.GetInventory()`
-(skips container/craft grids). Try/catch-wrapped; silently skips if `"ExtInvGrid"` doesn't
-exist yet that frame.  
-**Gotcha:** the magic constants (`300`, `75`, `35`, `590`) are copied from CQS's own
-`InventoryGridPatch.UpdatePlayerGrid` — if a future CQS version changes its sizing formula,
-this patch needs to be updated to match.
+`Player.m_customData["biomelords.blessing"]` by `BlessingSystem` — from the SE registry (no
+pedestal charge consumed), so **all** blessings survive logout and death. It runs before the
+vanilla body so the blessing is already present during the spawn. The **postfix** marks the
+retired Featherweight rows as handled and restores the Chooser's Reprieve countdown
+(`ChoosersReprieveService.OnSpawned`), since status effects are not saved with the character.
 
 ### `InventoryGui_Show_StorageWindowPosition` (`Patches/StorageWindowPositionPatch.cs`)
 
@@ -544,13 +344,12 @@ they stay client-side and aren't overwritten by server sync):
 | Key | Default | Meaning |
 |---|---|---|
 | `StorageUiOffsetColumns` | `0` | Horizontal offset from the vanilla spot, in inventory cell widths (+ = right) |
-| `StorageUiOffsetRows` | `2` | Vertical offset from the vanilla spot, in inventory row heights (+ = down) |
+| `StorageUiOffsetRows` | `0` | Vertical offset from the vanilla spot, in inventory row heights (+ = down) |
 
 Offsets are measured in **cells** (`m_playerGrid.m_elementSpace`), not pixels, so the same
-setting looks identical at any UI scale or resolution. The default `2` drops the chest two rows
-clear of the player inventory, matching the default `FallerValkyrieExtraRows` of 2 so the
-Featherweight rows aren't hidden behind it. Both values are re-read on every `Show` and via
-`SettingChanged`, so config-manager edits apply live.
+setting looks identical at any UI scale or resolution. `StorageUiOffsetRows` defaulted to `2`
+until 0.6.15 to clear Featherweight's rows; existing config files keep their saved value. Both
+values are re-read on every `Show` and via `SettingChanged`, so config-manager edits apply live.
 
 **Dragging.** `StorageWindowDragger` (a `MonoBehaviour` on `m_container` implementing
 `IBeginDragHandler` / `IDragHandler` / `IEndDragHandler`) lets the player grab the window
@@ -602,13 +401,7 @@ slots keep their normal item behaviour.
 `m_container.anchoredPosition` (`UpdateContainer` only toggles active state), and mods that
 reposition the container do so on the container *grid root*, a **child** of `m_container` — so
 moving `m_container` carries the whole window (backdrop + header + grid) and preserves any other
-mod's grid-relative offset. One placement is correct with or without such a mod. This replaced
-the old ComfyQuickSlots-aware chest shift that used to live in
-`InventoryGui_Show_FeatherweightPanel`.
-
-**Caveat:** the offset is static, not derived from the live row count. If
-`FallerValkyrieExtraRows` is raised above 2, raise `StorageUiOffsetRows` to match (or just drag
-the window down).
+mod's grid-relative offset. One placement is correct with or without such a mod.
 
 ### Ceremony / power VFX — no green
 

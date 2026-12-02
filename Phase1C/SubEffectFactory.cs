@@ -16,6 +16,7 @@ namespace BiomeLords.Phase1C
     {
         public const string ForestSitSE  = "SE_ForestSitting";
         public const string PetrifiedSkinSE = "SE_PetrifiedSkin";
+        public const string ReprieveSpentSE = "SE_ReprieveSpent";
 
         public static readonly Dictionary<string, StatusEffect> ByName =
             new Dictionary<string, StatusEffect>();
@@ -44,6 +45,11 @@ namespace BiomeLords.Phase1C
                     new HitData.DamageModPair { m_type = HitData.DamageType.Spirit,    m_modifier = HitData.DamageModifier.VeryResistant },
                 };
             });
+
+            // Reprieve Spent (Chooser's Reprieve blessing): HUD countdown until the next
+            // reprieve. TTL is set per application from the remaining cooldown by
+            // ChoosersReprieveService; no stat modifiers.
+            RegisterMarker(ReprieveSpentSE, "se_reprievespent", iconHint: "TrophyFallenValkyrie", ttl: 900f);
         }
 
         private static void RegisterMarker(string seName, string locKey, string iconHint, float ttl = 5f,

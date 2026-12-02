@@ -9,7 +9,7 @@ namespace BiomeLords.Patches
     /// Keeps blessing / Forsaken Power descriptions in step with the admin config.
     ///
     /// The English tooltip strings in ItemFactory carry placeholders such as
-    /// <c>{weight_cap}</c> or <c>{hearth_pct}</c> instead of hard-coded numbers.
+    /// <c>{reprieve_cooldown}</c> or <c>{hearth_pct}</c> instead of hard-coded numbers.
     /// Every place Valheim shows an SE description (compendium "Active Effects"
     /// tab, HUD hover, pedestal/guardian-power tooltips) goes through
     /// <c>StatusEffect.GetTooltipString()</c> and then <c>Localization.Localize()</c>,
@@ -43,14 +43,15 @@ namespace BiomeLords.Patches
         {
             if (string.IsNullOrEmpty(text) || text.IndexOf('{') < 0) return text;
 
-            int rows = LordConfig.FallerValkyrieExtraRows?.Value ?? 2;
             return text
                 .Replace("{bait_save_pct}",  Pct(LordConfig.FisherBoonBaitSaveChance?.Value  ?? 0.5f))
                 .Replace("{bonus_fish_pct}", Pct(LordConfig.FisherBoonBonusFishChance?.Value ?? 0.25f))
                 .Replace("{hearth_pct}",     Pct((LordConfig.HearthMasterMultiplier?.Value ?? 2f) - 1f))
                 .Replace("{refiner_pct}",    Pct(LordConfig.RefinersTouchChance?.Value ?? 0.5f))
-                .Replace("{weight_cap}",     (LordConfig.FallerValkyrieWeightCap?.Value ?? 1000f).ToString("0"))
-                .Replace("{extra_rows_text}", rows == 1 ? "+1 inventory row" : $"+{rows} inventory rows")
+                .Replace("{reprieve_cooldown}", Minutes(LordConfig.ChoosersReprieveCooldown?.Value ?? 900f))
+                .Replace("{reprieve_shield}",   (LordConfig.ChoosersReprieveShieldAbsorb?.Value ?? 200f).ToString("0"))
+                .Replace("{reprieve_shield_ttl}", (LordConfig.ChoosersReprieveShieldDuration?.Value ?? 60f).ToString("0"))
+                .Replace("{sight_radius}",      (100f * (LordConfig.ValkyrieSightRadiusMultiplier?.Value ?? 2f)).ToString("0"))
                 .Replace("{rally_radius}",   (LordConfig.ValkyrieRallyRadius?.Value ?? 20f).ToString("0.#"))
                 .Replace("{rally_rested}",   Duration(LordConfig.ValkyrieRallyRestedSeconds?.Value ?? 1200f))
                 .Replace("{snow_shed_radius}", (LordConfig.FimbulHideSnowShedRadius?.Value ?? 30f).ToString("0.#"))
@@ -60,6 +61,14 @@ namespace BiomeLords.Patches
         }
 
         private static string Pct(float fraction) => (fraction * 100f).ToString("0.#");
+
+        /// <summary>"15 minutes", "1 minute", or "90 seconds" when not whole minutes.</summary>
+        private static string Minutes(float seconds)
+        {
+            if (seconds >= 60f && seconds % 60f == 0f)
+                return seconds == 60f ? "1 minute" : $"{seconds / 60f:0} minutes";
+            return $"{seconds:0} seconds";
+        }
 
         /// <summary>"20-minute" for whole minutes, otherwise "90-second".</summary>
         private static string Duration(float seconds)

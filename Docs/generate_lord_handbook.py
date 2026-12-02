@@ -514,12 +514,13 @@ LORDS = [
         ],
         "trophy": "TrophyFallerValkyrieLord (radiant white-gold retint of TrophyFallenValkyrie)",
         "blessing": {
-            "name": "Featherweight",
+            "name": "Chooser's Reprieve",
             "se": "SE_FallerValkyrieLordSpirit",
-            "tooltip": "The Fallen Valkyrie Lord's gift. Her wings bear your burdens: carry "
-                       "up to 1000 weight with no encumbrance penalty (walk, run and recover "
-                       "stamina freely until the cap), and gain +2 inventory rows. Switching "
-                       "blessings spills the extra rows into a crate at your feet.",
+            "tooltip": "The Fallen Valkyrie Lord's gift. She chooses who falls, and she has "
+                       "chosen you. Chooser's Reprieve: a blow that would kill you leaves you at "
+                       "1 HP instead and raises Valkyrie's Aegis, a Staff of Protection barrier that absorbs "
+                       "200 damage for up to 60 s; then the reprieve recharges for 15 minutes. Valkyrie's Sight: as you travel, the map "
+                       "reveals land up to 200 m around you.",
         },
         "power": {
             "name": "Valkyrie's Rally",

@@ -119,17 +119,16 @@ namespace BiomeLords.Phase1C
         }
 
         /// <summary>
-        /// Fallen Valkyrie Lord blessing — Featherweight. A pure hauling blessing
-        /// (marker SE — no SE_Stats fields are set). While active it:
-        ///   • Raises your effective carry cap to LordConfig.FallerValkyrieWeightCap
-        ///     (default 1000) with NO over-encumbrance penalty below it — you walk,
-        ///     run and regen stamina normally and show no encumbered animation. The
-        ///     normal encumbered state only triggers at the cap. Driven by
-        ///     FeatherweightEncumbrancePatch (Player.GetMaxCarryWeight).
-        ///   • Grants LordConfig.FallerValkyrieExtraRows extra inventory rows; see
-        ///     FeatherweightInventory.
-        /// Both behaviours need Harmony patches / runtime logic — they are not
-        /// SE_Stats fields — so this SE carries no stat modifiers itself.
+        /// Fallen Valkyrie Lord blessing — Chooser's Reprieve (marker SE — no SE_Stats
+        /// fields are set). While active:
+        ///   • Chooser's Reprieve — a blow that would kill you leaves you at 1 HP with a
+        ///     moment of invulnerability, once per LordConfig.ChoosersReprieveCooldown;
+        ///     see ChoosersReprieveService / ChoosersReprievePatch.
+        ///   • Valkyrie's Sight — the map reveals land in
+        ///     LordConfig.ValkyrieSightRadiusMultiplier × the vanilla radius as you
+        ///     travel; see ValkyrieSightPatch.
+        /// Replaced Featherweight (carry cap + extra inventory rows) in 0.6.16. The SE
+        /// name is unchanged so the blessing carries over on existing characters.
         /// </summary>
         private static void BuildFallerValkyrieLordSpirit()
         {
@@ -149,9 +148,8 @@ namespace BiomeLords.Phase1C
             });
             spirit.m_stopEffects  = BuildEffects(new[] { "vfx_corpse_destruction_small" });
 
-            // No SE_Stats modifiers — the raised carry cap (FeatherweightEncumbrancePatch)
-            // and the extra inventory rows (FeatherweightInventory) are both driven
-            // by runtime logic gated on this SE being active.
+            // No SE_Stats modifiers — the reprieve (ChoosersReprievePatch) and the wider
+            // map reveal (ValkyrieSightPatch) are runtime logic gated on this SE.
 
             var custom = new CustomStatusEffect(spirit, fixReference: false);
             ItemManager.Instance.AddStatusEffect(custom);

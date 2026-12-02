@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.16
+
+The Fallen Valkyrie Lord gets a new Blessing.
+
+- **New Blessing — Chooser's Reprieve** (replaces Featherweight). The Valkyrie chooses who falls. Once every 15 minutes, a blow that would kill you leaves you at **1 HP** instead and wraps you in **Valkyrie's Aegis**, a Staff of Protection barrier (absorbs 200 damage for up to 60 seconds), so the rest of that attack can't finish you. A *Reprieve spent* icon counts down until it's ready again; the countdown is saved with your character, so logging out, dying or switching blessings doesn't reset it. It works against any damage: monsters, arrows, falls, burning and poison.
+- **Valkyrie's Sight**, part of the same Blessing: as you travel, the map reveals land up to **200 m** around you instead of the usual 100 m.
+- **Why Featherweight is gone.** Its two extra inventory rows did the same job as the rows Valheim 1.0 sells at Haldor, its raised carry limit overlapped Moder's power, Megingjord and the Mead of Strength, and the extra rows kept clashing with inventory mods. BiomeLords no longer touches your inventory at all, so it now works alongside PackPanel, ComfyQuickSlots, ExtraSlots and AzuExtendedPlayerInventory without any special handling.
+- **Upgrading from Featherweight.** If you had Featherweight, you keep the Fallen Valkyrie's Blessing and simply get the new effects. Anything you'd left in its two extra rows is put in a **crate at your feet** the first time you log in on 0.6.16, with a message telling you so. Nothing is dropped loose on the ground, and this happens only once.
+- **New settings** (admin-only, server-synced): `ChoosersReprieveCooldown` (900 s), `ChoosersReprieveShieldAbsorb` (200), `ChoosersReprieveShieldDuration` (60 s) and `ValkyrieSightRadiusMultiplier` (2). `FallerValkyrieWeightCap` and `FallerValkyrieExtraRows` are gone.
+- **The chest window now opens at its normal spot by default.** `StorageUiOffsetRows` used to default to 2 to make room for the extra rows; it now defaults to 0. If your config file already has a value, it's kept. Set it to 0 or drag the window to move it back up.
+- **Update clients and the server together.** 0.6.15 and 0.6.16 can still connect to each other, but a player on the older version would keep the old Blessing's effects.
+
 ## 0.6.15
 
 Maintenance release.

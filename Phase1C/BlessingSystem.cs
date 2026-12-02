@@ -185,11 +185,8 @@ namespace BiomeLords.Phase1C
             // Icon is pre-assigned via IconAssignment (vanilla item icon, not the trophy).
             p.GetSEMan().AddStatusEffect(se, resetTime: true);
 
-            // Persist the active blessing so it survives logout/death, and grant
-            // the Featherweight inventory rows immediately if this is that blessing.
+            // Persist the active blessing so it survives logout/death.
             SetActiveBlessing(p, seName);
-            if (seName == StatusEffectFactory.FallerValkyrieLordSpiritSE)
-                FeatherweightInventory.Reconcile(p);
 
             // Decrement charges + start cooldown.
             int newCharges = charges - 1;
@@ -212,13 +209,6 @@ namespace BiomeLords.Phase1C
             var seman = p.GetSEMan();
             if (seman == null) return;
             int keepHash = keep.NameHash();
-
-            // If we're switching AWAY from Featherweight, collapse its extra
-            // inventory rows first (spilling any items into a CargoCrate) while the
-            // SE is still present, then remove the SE.
-            int featherHash = FeatherweightInventory.SeHash;
-            if (keepHash != featherHash && seman.HaveStatusEffect(featherHash))
-                FeatherweightInventory.Collapse(p);
 
             foreach (var h in StatusEffectFactory.BlessingHashes)
             {

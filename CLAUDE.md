@@ -1,6 +1,6 @@
 # BiomeLords — Project Overview
 
-**Version:** 0.6.15  
+**Version:** 0.6.16  
 **GUID:** `com.taeguk.BiomeLords`  
 **Framework:** BepInEx + Jotunn + HarmonyLib  
 **Valheim compatibility:** `EveryoneMustHaveMod`, `VersionStrictness.Minor`
@@ -46,7 +46,7 @@ BiomeLords/
 │   ├── FxLibrary.cs            Vanilla VFX helper
 │   ├── IconAssignment.cs       SE icon candidates per blessing
 │   ├── SpriteTinter.cs         Material tint helper
-│   ├── FeatherweightInventory.cs  Featherweight: carry cap + extra rows + CargoCrate spill
+│   ├── LegacyFeatherweightRows.cs  One-time 0.6.16 crate of items left in Featherweight's retired rows
 │   ├── StorageWindowPosition.cs   Chest/storage window placement + click-and-drag
 │   └── ConfigurationManagerAttributes.cs  Admin-only config attribute
 ├── Phase1B/                    Creatures, items, events, summons
@@ -60,7 +60,7 @@ BiomeLords/
 │   ├── PedestalFactory.cs      Lord's Pedestal piece
 │   ├── StatusEffectFactory.cs  8 blessing SEs
 │   ├── GuardianPowerFactory.cs 8 Forsaken Powers
-│   ├── SubEffectFactory.cs     Sub-effects (ForestSit, PetrifiedSkin)
+│   ├── SubEffectFactory.cs     Sub-effects (ForestSit, PetrifiedSkin, ReprieveSpent)
 │   ├── BlessingSystem.cs       Pedestal → player blessing logic
 │   ├── PowerClaimSystem.cs     Kill → FP grant
 │   ├── LordsPedestalTag.cs     Pedestal MonoBehaviour
@@ -81,6 +81,7 @@ BiomeLords/
 │   ├── RootwardService.cs      Greydwarf FP — heal + summon protective TentaRoots
 │   ├── PetrifyService.cs       Gammeltroll FP — stone skin then frost shatter
 │   ├── FimbulHideService.cs    Gammeltroll blessing — no deep-snow slow + snow shedding
+│   ├── ChoosersReprieveService.cs  Fallen Valkyrie blessing — cheat death on a cooldown (+ Valkyrie's Sight patch)
 │   ├── HowlAura.cs             Visual aura MB for Howl of the Pack
 │   ├── PhantomWolf.cs          Auto-despawn MB for phantom wolf
 │   ├── PlagueCloud.cs          Draugr Lord plague cloud MB
@@ -121,12 +122,15 @@ dotnet build -c Release
 
 # Deploy — automatic on every build via the CopyToPlugins target in .csproj,
 # to exactly two places:
-#   %APPDATA%\com.kesomannen.gale\valheim\profiles\HB Test\BepInEx\plugins\TaegukGaming-BiomeLords
+#   %APPDATA%\com.kesomannen.gale\valheim\profiles\TG Mods Only\BepInEx\plugins\TaegukGaming-BiomeLords
 #   C:\Program Files (x86)\Steam\steamapps\common\Valheim dedicated modded test server\BepInEx\plugins\TaegukGaming-BiomeLords
-# No other profile (TG Mods Only, r2modman) receives builds — copy by hand if needed:
+# No other profile (other Gale profiles, r2modman) receives builds. To copy by hand,
+# delete first: Gale hard-links the profile DLL to its package cache, and writing over
+# it in place would rewrite the cached release too.
 $src  = "bin\Release\netstandard2.1\BiomeLords.dll"
-$dest = "C:\Users\yesu0725\AppData\Roaming\com.kesomannen.gale\valheim\profiles\HB Test\BepInEx\plugins\TaegukGaming-BiomeLords\BiomeLords.dll"
-Copy-Item $src $dest -Force
+$dest = "C:\Users\yesu0725\AppData\Roaming\com.kesomannen.gale\valheim\profiles\TG Mods Only\BepInEx\plugins\TaegukGaming-BiomeLords\BiomeLords.dll"
+Remove-Item $dest -ErrorAction SilentlyContinue
+Copy-Item $src $dest
 
 # Regenerate PDF handbook
 python Docs/generate_lord_handbook.py

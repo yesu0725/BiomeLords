@@ -168,18 +168,24 @@ namespace BiomeLords.Phase1B
                     { "se_seekerlordspirit_start",    "The hive bends raw matter to your will." },
                     { "se_seekerlordspirit_stop",     "The hive's gift fades." },
 
-                    // Fallen Valkyrie Lord enemy + trophy + Valkyrie's Ascent blessing
+                    // Fallen Valkyrie Lord enemy + trophy + Chooser's Reprieve blessing
                     { "enemy_fallervalkyrielord",         "Fallen Valkyrie Lord" },
                     { "item_trophyfallervalkyrielord",    "Trophy of the Fallen Valkyrie Lord" },
                     { "item_trophyfallervalkyrielord_desc","The radiant, ash-streaked skull of the Fallen Valkyrie Lord. Mount it on a Lord's Pedestal to draw upon its spirit." },
                     { "biomelords_summon_fallervalkyrie_start","The ashen sky tears open… a fallen Valkyrie descends." },
                     { "biomelords_summon_fallervalkyrie_end", "The light fades from the sky. The Fallen Valkyrie Lord is slain." },
-                    { "se_fallervalkyrielordspirit",         "Featherweight" },
-                    { "se_fallervalkyrielordspirit_tooltip", "The Fallen Valkyrie Lord's gift. Her wings bear your burdens: carry up to <b>{weight_cap}</b> weight with <b>no encumbrance penalty</b> — walk, run and recover stamina freely until you reach the cap. Also grants <b>{extra_rows_text}</b>. Switch blessings and anything in those extra rows spills into a crate at your feet." },
-                    { "se_fallervalkyrielordspirit_start",   "Your burdens turn weightless." },
-                    { "se_fallervalkyrielordspirit_stop",    "The weight of the world returns." },
-                    { "biomelords_featherweight_crate",      "Featherweight fades — your extra packs spill into a crate." },
-                    { "biomelords_featherweight_dropped",    "Featherweight fades — your extra packs tumble to the ground." },
+                    { "se_fallervalkyrielordspirit",         "Chooser's Reprieve" },
+                    { "se_fallervalkyrielordspirit_tooltip", "The Fallen Valkyrie Lord's gift. She chooses who falls, and she has chosen you.\n<b>Chooser's Reprieve</b>: a blow that would kill you leaves you at <b>1 HP</b> instead and raises <b>Valkyrie's Aegis</b>, a Staff of Protection barrier that absorbs <b>{reprieve_shield}</b> damage for up to <b>{reprieve_shield_ttl} s</b>. Then the reprieve recharges for <b>{reprieve_cooldown}</b>.\n<b>Valkyrie's Sight</b>: as you travel, the map reveals land up to <b>{sight_radius} m</b> around you." },
+                    { "se_fallervalkyrielordspirit_start",   "A Valkyrie's gaze settles on you." },
+                    { "se_fallervalkyrielordspirit_stop",    "The Valkyrie turns her gaze away." },
+                    { "se_reprievespent",                    "Reprieve spent" },
+                    { "se_reprievespent_tooltip",            "The Valkyrie has already turned death aside once. Chooser's Reprieve is ready again when this runs out." },
+                    { "se_reprieveshield",                   "Valkyrie's Aegis" },
+                    { "se_reprieveshield_tooltip",           "The Valkyrie's shield. It takes the blows meant for you, burning and poison included, until it breaks or fades." },
+                    { "biomelords_reprieve_triggered",       "The Valkyrie turns death aside!" },
+                    // One-time rescue of items left in Featherweight's retired rows (0.6.16).
+                    { "biomelords_featherweight_crate",      "Featherweight is gone — the items from its extra rows spill into a crate." },
+                    { "biomelords_featherweight_dropped",    "Featherweight is gone — the items from its extra rows fall to the ground." },
 
                     // Bull Rush (Lox Lord)
                     { "gp_bullrush",                  "Bull Rush" },

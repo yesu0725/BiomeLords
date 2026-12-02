@@ -125,7 +125,11 @@ the player in slow-mode indefinitely.
 ### Each Lord rewards its biome context
 
 - The Blessing should be useful in or near the Lord's biome
-  (e.g. Hearth Master for Plains farming, Featherweight for hauling Ashlands ore/loot, Iron Vein for Swamp mining)
+  (e.g. Hearth Master for Plains farming, Iron Vein for Swamp mining, Fimbul Hide for Deep North snow)
+- A Blessing must not copy something vanilla already offers: check it against every vanilla
+  status effect (armour set bonuses, capes, meads, trinkets, Forsaken Powers) and against
+  purchasable upgrades. Featherweight was replaced in 0.6.16 because its extra rows duplicated
+  Haldor's purchasable rows and its carry cap overlapped Moder, Megingjord and the Mead of Strength
 - The Forsaken Power should feel thematically connected to the creature
   (Howl of the Pack → wolves; Tide's Grace → water; Plague Bearer → swamp poison;
   Valkyrie's Rally → a Valkyrie's role as battlefield restorer/escort to Valhalla)

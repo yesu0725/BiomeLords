@@ -41,19 +41,28 @@ DLL to **two** destinations:
 
 | Destination | Path |
 |---|---|
-| Gale client profile **HB Test** | `%APPDATA%\com.kesomannen.gale\valheim\profiles\HB Test\BepInEx\plugins\TaegukGaming-BiomeLords` |
+| Gale client profile **TG Mods Only** | `%APPDATA%\com.kesomannen.gale\valheim\profiles\TG Mods Only\BepInEx\plugins\TaegukGaming-BiomeLords` |
 | Local **modded test dedicated server** | `C:\Program Files (x86)\Steam\steamapps\common\Valheim dedicated modded test server\BepInEx\plugins\TaegukGaming-BiomeLords` |
 
-**No other profile receives builds** — not TG Mods Only, not r2modman. That is deliberate:
-those profiles hold whatever build was last put there on purpose, so a test build can never
-leak into a profile someone plays on. If a build is ever needed elsewhere, copy it by hand.
+**No other profile receives builds** — not r2modman, not any other Gale profile. That is
+deliberate: those profiles hold whatever build was last put there on purpose, so a test build
+can never leak into a profile someone plays on. If a build is ever needed elsewhere, copy it by
+hand. (The client target was the Gale "HB Test" profile until it was deleted; TG Mods Only took
+over on 2026-11-30.)
+
+**Gale hard links.** Gale installs every package as a hard link into its shared cache
+(`%APPDATA%\com.kesomannen.gale\cache\TaegukGaming-BiomeLords\<version>\…`), so the profile's
+`BiomeLords.dll` is the *same file* as the cached Thunderstore release. Writing over it in place
+would rewrite the cache and every profile using that release. `CopyToPlugins` therefore
+**deletes** the profile's DLL before copying, which breaks the link; do the same when copying by
+hand. Reinstalling the mod in Gale restores the linked release copy.
 
 The server copy is `ContinueOnError="WarnAndContinue"`: if the server is running it holds the
 DLL open and the copy fails with `MSB3021 … user-mapped section open`. The build still
 succeeds, with a warning — stop the server and rebuild (or copy by hand) to update it.
 
-(`GaleProfilePath` — TG Mods Only — is still used for *reference assemblies* at compile
-time; that is unrelated to deployment.)
+(`GaleProfilePath` — TG Mods Only — is also the source of the *reference assemblies* at
+compile time, and `GalePluginPath` is built from it.)
 
 The old first hop, `$(ValheimPath)\BepInEx\plugins\BiomeLords`, was dropped with 0.6.11:
 that folder no longer exists (see *Reference assemblies* above) and creating it would plant
@@ -65,8 +74,9 @@ To deploy by hand:
 
 ```powershell
 $src  = "E:\Valheim Modding\ValheimBiomeLords\Github\BiomeLords\bin\Release\netstandard2.1\BiomeLords.dll"
-$dest = "C:\Users\yesu0725\AppData\Roaming\com.kesomannen.gale\valheim\profiles\HB Test\BepInEx\plugins\TaegukGaming-BiomeLords\BiomeLords.dll"
-Copy-Item $src $dest -Force
+$dest = "C:\Users\yesu0725\AppData\Roaming\com.kesomannen.gale\valheim\profiles\TG Mods Only\BepInEx\plugins\TaegukGaming-BiomeLords\BiomeLords.dll"
+Remove-Item $dest -ErrorAction SilentlyContinue   # break Gale's hard link to its cache first
+Copy-Item $src $dest
 ```
 
 Confirm the deployed copy is the build you think it is — a stale DLL is the classic
@@ -82,7 +92,7 @@ Get-FileHash bin\Release\netstandard2.1\BiomeLords.dll, "$dest" | Format-Table H
 
 BepInEx log for runtime errors (per Gale profile — substitute the profile you launched):
 ```
-C:\Users\yesu0725\AppData\Roaming\com.kesomannen.gale\valheim\profiles\HB Test\BepInEx\LogOutput.log
+C:\Users\yesu0725\AppData\Roaming\com.kesomannen.gale\valheim\profiles\TG Mods Only\BepInEx\LogOutput.log
 ```
 
 Key lines to look for after a fresh launch:
@@ -138,8 +148,8 @@ prints is a load-time failure you have just avoided.
 
 | Log line | Meaning | Fix |
 |---|---|---|
-| `AccessTools.DeclaredMethod: Could not find method for type X and name Y and parameters (…)` | A patch's explicit `new[] { typeof(...) }` array no longer matches — vanilla added or changed a parameter | Extend the type array to the new signature (`HornTooltipPatch`, `FeatherweightCapacityPatch` in 1.0) |
-| `Ambiguous match for HarmonyMethod[(class=X, methodname=Y, … args=undefined)]` | Vanilla added an overload and the patch names the method without an argument list | Give it one, or switch to `TargetMethods()` and patch every overload (`InventoryExpandLoadPatch`) |
+| `AccessTools.DeclaredMethod: Could not find method for type X and name Y and parameters (…)` | A patch's explicit `new[] { typeof(...) }` array no longer matches — vanilla added or changed a parameter | Extend the type array to the new signature (`HornTooltipPatch` and the since-removed `FeatherweightCapacityPatch` in 1.0) |
+| `Ambiguous match for HarmonyMethod[(class=X, methodname=Y, … args=undefined)]` | Vanilla added an overload and the patch names the method without an argument list | Give it one, or switch to `TargetMethods()` and patch every overload (the since-removed `InventoryExpandLoadPatch`) |
 | `Failed to patch … Parameter "x" not found in method …` → `IL Compile Error` | A `Prefix`/`Postfix` parameter is named after a vanilla parameter that was renamed | Rename to match; if the *type* changed too, resolve the new value back (`ItemStand_SetVisualItem_MountHook`: `string itemName` → `int itemHash`) |
 | `MissingMethodException: Method not found: … (A,B,C)` at runtime, stack through BiomeLords | A method the mod **calls** gained a parameter (even an optional one — C# bakes the full argument list into the call site) | Just rebuild against the new assembly; nothing to edit |
 
@@ -148,14 +158,14 @@ prints is a load-time failure you have just avoided.
 | Vanilla member | Change | Where it bit |
 |---|---|---|
 | `ItemDrop.ItemData.GetTooltip(...)` | `+ bool appending` | `HornTooltipPatch` |
-| `Inventory.Load(ZPackage)` | second overload `Load(ZPackage, bool)` added | `InventoryExpandLoadPatch` |
-| `Inventory.AddItem(string, …, Vector2i, bool)` | `+ bool pickedUp, bool dropIfFullInv` | `FeatherweightCapacityPatch` |
+| `Inventory.Load(ZPackage)` | second overload `Load(ZPackage, bool)` added | `InventoryExpandLoadPatch` (removed in 0.6.16) |
+| `Inventory.AddItem(string, …, Vector2i, bool)` | `+ bool pickedUp, bool dropIfFullInv` | `FeatherweightCapacityPatch` (removed in 0.6.16) |
 | `ItemStand.SetVisualItem(string itemName, int, int)` | `(int itemHash, int, int, int orientation)` | `PedestalInteractPatch` |
 | `ItemStand.GetAttachedItem()` | returns `int` hash, was `string` name | `PedestalInteractPatch`, `BlessingSystem.ResolveAttachedName` |
 | `SEMan.AddStatusEffect(...)` | `+ short variant` | every blessing/power grant (rebuild) |
 | `Character.Message(...)` | `+ bool log` | `PowerEffectsService` and others (rebuild) |
-| `Player.SetInventorySize(int)` / `invrows` unique key / `Humanoid.DropInvalidItems` | **new feature** — purchasable Haldor inventory rows; the grid is reset to the bought count and everything beyond it is ground-dropped, on every spawn and purchase | `FeatherweightInventorySizePatch` (new), `FeatherweightInventory.BaseHeight`, `BlessingPersistencePatch` (postfix → prefix), `FeatherweightInventoryUiPatch` — fixed in 0.6.14, see [systems.md](systems.md#purchased-rows-are-the-baseline-valheim-10) |
-| `InventoryGui.SetInventorySize(int)` | **new** — vanilla's own player-panel resize for those rows | `FeatherweightInventoryUiPatch` now calls it instead of sizing the panel itself |
+| `Player.SetInventorySize(int)` / `invrows` unique key / `Humanoid.DropInvalidItems` | **new feature** — purchasable Haldor inventory rows; the grid is reset to the bought count and everything beyond it is ground-dropped, on every spawn and purchase | `FeatherweightInventorySizePatch` (new), `FeatherweightInventory.BaseHeight`, `BlessingPersistencePatch` (postfix → prefix), `FeatherweightInventoryUiPatch` — fixed in 0.6.14; Featherweight's rows were then retired in 0.6.16 (see [systems.md](systems.md#retired-featherweight-rows-0616)) |
+| `InventoryGui.SetInventorySize(int)` | **new** — vanilla's own player-panel resize for those rows | `FeatherweightInventoryUiPatch` called it instead of sizing the panel itself (removed in 0.6.16) |
 
 > **A new vanilla feature is the update risk the target checker cannot see.** Every entry above
 > except the last two was a renamed or re-signatured member, which
@@ -194,6 +204,10 @@ window, so server sync would fight the player. See
 | `LordStats.HealthMultiplier` | `<lordId>` | `1.0` | Per-Lord HP multiplier on top of the scaled base HP. |
 | `LordStats.DamageMultiplier` | `<lordId>` | `1.0` | Per-Lord damage multiplier on top of the resolved attack profile (× intrinsic). |
 | `KillRequirements` | `<lordId>` | varies | Kills needed before the Horn can summon that Lord. |
+| `Blessings` | `ChoosersReprieveCooldown` | `900` | Chooser's Reprieve: seconds between reprieves (saved with the character). |
+| `Blessings` | `ChoosersReprieveShieldAbsorb` | `200` | Chooser's Reprieve: damage the barrier absorbs (+300 per world level, like the staff). 0 disables the barrier. |
+| `Blessings` | `ChoosersReprieveShieldDuration` | `60` | Chooser's Reprieve: seconds the barrier lasts if not broken. 0 disables the barrier. |
+| `Blessings` | `ValkyrieSightRadiusMultiplier` | `2` | Valkyrie's Sight: multiplier on the map-reveal radius (vanilla 100 m). 1 = vanilla. |
 | `Blessings` | `FimbulHideSnowShedRadius` | `30` | Fimbul Hide: radius in which building pieces shed snow buildup (Deep North only). 0 disables shedding. |
 | `ForsakenPowers` | `PetrifyDuration` | `6` | Petrify: seconds the stone skin lasts before it shatters. |
 | `ForsakenPowers` | `PetrifyShatterRadius` | `8` | Petrify: shatter burst radius in metres. |
@@ -201,7 +215,7 @@ window, so server sync would fight the player. See
 | `LordsHorn` | `Recipe` | `NeckTail:5,TrophyDeer:1,Bronze:1` | Comma-separated `ItemPrefab:Amount` pairs for crafting the Lord's Horn at the Workbench. Restart required to take effect. |
 | `Hall` | `Recipe` | `Stone:40,FineWood:20,Flint:10,SurtlingCore:3` | Comma-separated `ItemPrefab:Amount` pairs for building the Hall of the Lords. Restart required to take effect. |
 | `UI` *(local)* | `StorageUiOffsetColumns` | `0` | Chest/storage window horizontal offset from its vanilla spot, in inventory cell widths (+ = right). Rewritten on drag. |
-| `UI` *(local)* | `StorageUiOffsetRows` | `2` | Chest/storage window vertical offset from its vanilla spot, in inventory row heights (+ = down). Rewritten on drag. |
+| `UI` *(local)* | `StorageUiOffsetRows` | `0` | Chest/storage window vertical offset from its vanilla spot, in inventory row heights (+ = down). Rewritten on drag. |
 
 ---
 
@@ -258,7 +272,7 @@ biomelords_tame_time 20
 ### Before first in-game test of any new feature
 
 - [ ] Build succeeds with 0 errors
-- [ ] DLL deployed to the Gale **HB Test** profile and the modded test dedicated server (automatic on build; the server copy only warns if the server is running)
+- [ ] DLL deployed to the Gale **TG Mods Only** profile and the modded test dedicated server (automatic on build; the server copy only warns if the server is running)
 - [ ] LogOutput.log shows all 8 Lords registered and 0 patch errors
 
 ### Lord-defeat scaling
@@ -318,51 +332,40 @@ biomelords_intrinsic  (lists active tuning state)
 - [ ] **Ownership transfer (multiplayer, needs 2 clients)** — the 0.6.10 regression test. Have player A trigger the summons, then walk away so ownership passes to player B. The summons must still ignore fire under B's control. Before 0.6.10 they silently reverted, since the AI writes only existed on A's machine
 - [ ] **Vanilla Necks unchanged** — an ordinary wild Neck elsewhere in the world still flees from a torch
 
-### Featherweight (Fallen Valkyrie Lord) specific
+### Chooser's Reprieve (Fallen Valkyrie Lord) specific
 
-- [ ] **No penalty under cap** — load between base capacity and 1000: walk/run at full speed, stamina regenerates, no encumbered animation, dodge works
-- [ ] **Cap engages** — at 1000 weight the normal encumbered state applies (crouch speed, stamina drain)
-- [ ] **Weight readout** — inventory HUD shows base capacity (e.g. 300), not 1000
-- [ ] **Extra rows** — inventory shows +2 rows while active, slots styled like normal, inside the same window frame
-- [ ] **Rows persist** — log out with items in extra rows, log back in: rows + items restored
-- [ ] **Extra rows are real capacity** — fill the base rows, leave the extra rows empty, then walk over a dropped item: it is **auto-picked up into an extra row**, no "$msg_noroom". Repeat for manual pickup (E), a craft, and a container "take all"
-- [ ] **Capacity survives a relog** — same test again *after* logging out and back in, and after dying and respawning (this is the drift the capacity patches guard against)
-- [ ] **No false capacity** — with the blessing **inactive**, a full base grid still reports full (the patches must not raise the height without the blessing)
-- [ ] **Drift log** — with `DebugLogging` on, `inventory height had drifted to N, restoring to M` appears if and only if something actually reset the height
-- [ ] **Switch → crate** — switching to another blessing drops a CargoCrate at your feet with the extra-row items
-- [ ] **Switch → multiple crates** — with all 16 extra slots full, switching spawns enough crates for everything (nothing left on the ground)
-- [ ] **No speed / fall buff** — movement speed and fall-damage immunity are gone
+Set `ChoosersReprieveCooldown` low (e.g. 60) on the test server to repeat these quickly.
 
-#### Featherweight × purchasable Haldor rows (Valheim 1.0) — added in 0.6.14
-
-Buy rows from Haldor first (or set them with the `inventorysize` console command, which routes
-through the same `Player.SetInventorySize`). `invrows` is per **character**, so use one that has
-bought rows for these.
-
-- [ ] **Rows survive login, blessed** — with Featherweight active and items in the extra rows, log out and back in: the items are **still in the extra rows**, and nothing is lying on the ground where you spawned. This is the headline 0.6.14 bug
-- [ ] **Buying a row while blessed** — with items in the extra rows, buy a row from Haldor: the grid grows by one row, nothing is dropped at your feet, no crate spawns, and the items are where you left them (shifted from the first Featherweight row into the last bought row, same column)
-- [ ] **Bought rows are never crated** — on a different blessing (or none) with bought rows holding items, log in: no CargoCrate, no ground drop, and the bought rows are still there. Then switch blessings *away* from Featherweight: only the Featherweight rows crate
-- [ ] **They add up** — with 2 rows bought and Featherweight active, the grid is 4 + 2 + 2 = 8 rows, and `inventorysize` with no argument reports 8
-- [ ] **Panel frames every row** — the backdrop covers the bought rows *and* the Featherweight rows, with no short frame or empty strip; check both blessed and un-blessed, and after a purchase without relogging
-- [ ] **Un-blessed is untouched vanilla** — with no blessing, `inventoryclean` and a fresh login behave exactly as they do without the mod (the `DropInvalidItems` prefix must bow out)
-- [ ] **Lowered config** — drop `FallerValkyrieExtraRows` to 0 with items still in the extra rows, then log in: the items arrive in a **CargoCrate** at your feet, never on the ground
-- [ ] **No green VFX** — using/claiming a Forsaken Power, placing a Lord trophy, and drawing a blessing show NO green effects
+- [ ] **Death turned aside** — with the blessing active and the reprieve ready, take a killing blow (a Lord's hit, a long fall): you're left at **1 HP**, the centre message *"The Valkyrie turns death aside!"* shows, the FX plays, and the log shows `Chooser's Reprieve: death turned aside`
+- [ ] **Barrier** — right after, the Staff of Protection bubble appears and the HUD shows **Valkyrie's Aegis** with the Fallen Valkyrie trophy icon, counting down from 1:00. Further hits (a multi-hit attack, a second enemy) are absorbed until 200 damage has landed or 60 s pass; then it breaks with the vanilla break effect and damage lands normally. Breaking it does **not** raise Blood Magic
+- [ ] **Barrier vs burning/poison** — get saved while burning or poisoned: the ticks are absorbed by the barrier instead of killing you at 1 HP
+- [ ] **Staff shield alongside** — cast a real Staff of Protection barrier, then get saved: both show as separate HUD entries (the staff's *Protection* and *Valkyrie's Aegis*), and the staff barrier keeps its own strength and timer
+- [ ] **Countdown** — *Reprieve spent* appears on the HUD with the full cooldown, and while it runs a killing blow kills you as normal
+- [ ] **Ready again** — when the countdown ends, the next killing blow is turned aside again
+- [ ] **Survives relog and death** — log out mid-cooldown and back in: the countdown resumes at the remaining time, not reset. Die mid-cooldown: after respawn the countdown is still there
+- [ ] **Every damage source** — the reprieve catches a fall, burning, poison and a creature hit (each goes through `Character.ApplyDamage`)
+- [ ] **Not blessed, not triggered** — on another blessing (or none), a killing blow kills you; switching away mid-cooldown removes the *Reprieve spent* icon
+- [ ] **Re-blessed mid-cooldown** — switch away, then take the Fallen Valkyrie blessing back before the cooldown ends: *Reprieve spent* reappears straight away with the remaining time (not after the next death), and a killing blow still kills you until it runs out
+- [ ] **Map reveal** — with the blessing active, run in a straight line through unexplored land: the revealed strip on the map is about twice as wide as without it (200 m vs 100 m)
+- [ ] **Tooltip** — the blessing tooltip shows *15 minutes*, *200* damage, *60 s* and *200 m*, and follows config changes
+- [ ] **No green VFX** — using/claiming a Forsaken Power, placing a Lord trophy, drawing a blessing and a reprieve show NO green effects
 - [ ] **Trophy VFX** — mounting a Lord trophy plays the non-green golden ceremony at the altar
 
-#### With ComfyMods-ComfyQuickSlots installed
+#### Upgrading a Featherweight character from 0.6.15 — added in 0.6.16
 
-- [ ] **No crash on open** — opening the inventory does not throw (was `ArgumentOutOfRangeException` in `InventoryGridPatch.UpdatePlayerGrid` before the CQS-aware `BaseHeight` fix — see [systems.md](systems.md#comfyquickslots-compatibility))
-- [ ] **Armor survives blessing switch** — equipped armor (CQS's row `y == 4`) is never crated when switching away from Featherweight
-- [ ] **Extra rows survive logout under CQS** — log out with Featherweight items in the extra rows, log back in: rows + items restored (the renamed `"ComfyQuickSlotsInventory"` must still trigger the load pre-grow)
-- [ ] **Backdrop covers all rows** — with Featherweight active, the dark backdrop extends to cover both the CQS armor/quickslot row AND the Featherweight rows beneath it, no gap or short frame
-- [ ] **Chest window unaffected by CQS** — the storage window sits at the same configured offset with CQS installed as without it, and the CQS-positioned container grid keeps its relative offset inside the window
-- [ ] **Extra rows actually RECEIVE items under CQS** — the single most important CQS test, and the one 0.6.6 passed while still being broken. Fill rows 0-4 (including the CQS armor/quickslot row), leave the Featherweight rows empty, then: walk over a dropped item (auto-pickup), press E on one (manual pickup), and finish a craft. Each must land **in a Featherweight row**. CQS's slot-finder hardcodes `y < 5`, so before 0.6.7 all three said "inventory full" while the rows sat visibly empty — see [systems.md](systems.md#capacity-is-not-reachability)
-- [ ] **Unequip with a full base grid** — with rows 0-4 full and a Featherweight row free, unequip a piece of armour: it moves into a Featherweight row rather than vanishing (CQS's `Humanoid.UnequipItem` asks `GetEmptyInventorySlot` for a slot and does not check the result)
-- [ ] **Height correction still runs under CQS** — with `DebugLogging` on, the drift log still appears when expected. CQS prefixes four of the five capacity methods and returns `false`; without `[HarmonyPriority(Priority.First)]` our prefixes are skipped entirely (see [systems.md](systems.md#harmony-prefix-ordering-vs-mods-that-replace-a-method))
+Needs a character saved under 0.6.15 with Featherweight active and items in the extra rows
+(back the character up first).
+
+- [ ] **Items crated, not dropped** — log in on 0.6.16: the items from the old extra rows are in a **CargoCrate** at your feet (more than one if they don't fit), with the message *"Featherweight is gone…"*, and nothing is lying loose on the ground
+- [ ] **Blessing carried over** — the character now has Chooser's Reprieve (same pedestal blessing, new effects)
+- [ ] **Runs once** — log out and back in: no new crate, no message
+- [ ] **Bought rows untouched** — a character with Haldor rows keeps every bought row and its items
+- [ ] **Other blessings untouched** — a character on any other blessing logs in with no crate and no message
+- [ ] **With PackPanel** — the same upgrade with PackPanel installed: PackPanel places the items itself, nothing is crated by BiomeLords and nothing ends up in a PackPanel slot it doesn't belong in
 
 ### Storage window placement
 
-- [ ] **Default position** — with default config, opening a chest puts the storage window 2 rows below the player inventory; with Featherweight active the extra rows are fully visible, not hidden behind it
+- [ ] **Default position** — with a fresh config, opening a chest puts the storage window at its vanilla spot, flush under the player inventory (an existing config keeps its saved `StorageUiOffsetRows`)
 - [ ] **Drag** — click and hold anywhere on the storage window that isn't an item slot (backdrop, header, weight readout) and drag: the whole window (backdrop + header + grid) follows the cursor as one piece
 - [ ] **Slots still work** — clicking and dragging on an item slot moves the item as normal, not the window
 - [ ] **Drag persists** — drop the window somewhere, close and reopen the chest: it's still there; check `UI.StorageUiOffsetColumns` / `StorageUiOffsetRows` in the config file were rewritten

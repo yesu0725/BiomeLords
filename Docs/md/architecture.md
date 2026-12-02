@@ -78,7 +78,8 @@ See [systems.md](systems.md) for implementation details.
 | `RootwardService` | One-shot Rootward FP burst: heals the caster 100 HP and erupts up to 5 tamed TentaRoots on the closest enemies |
 | `BlessingSystem` | Pedestal → player SE grant logic; persists active blessing in `m_customData` |
 | `PowerClaimSystem` | Lord kill → FP auto-grant |
-| `FeatherweightInventory` | Featherweight blessing: raised carry cap + extra inventory rows + CargoCrate spill on switch; base height is per-player — vanilla's purchased `invrows` count, floored at 4 or at 5 under CQS (see [systems.md](systems.md#purchased-rows-are-the-baseline-valheim-10)) |
+| `ChoosersReprieveService` | Fallen Valkyrie blessing: cheat-death check on lethal hits, Staff of Protection barrier (`SE_ReprieveShield`), world-time cooldown in `m_customData`, *Reprieve spent* HUD countdown (see [systems.md](systems.md#choosers-reprieve-fallen-valkyrie-lord-blessing)) |
+| `LegacyFeatherweightRows` | One-time 0.6.16 migration: crates items left in Featherweight's retired inventory rows before vanilla's `DropInvalidItems` ground-drops them (see [systems.md](systems.md#retired-featherweight-rows-0616)) |
 | `StorageWindowPosition` | Chest/storage window placement: config offset in inventory cells + `StorageWindowDragger` click-and-drag, no mod detection (see [systems.md](systems.md#storage-window-placement)) |
 
 ### Brain MonoBehaviours
