@@ -1,118 +1,65 @@
+using System.Collections.Generic;
 using HarmonyLib;
-using UnityEngine;
-using Jotunn.Managers;
 using BiomeLords.Config;
 using BiomeLords.Data;
+using BiomeLords.Phase1D;
 using BiomeLords.Util;
 
 namespace BiomeLords.Patches
 {
     /// <summary>
-    /// Tracks creature kills against the local player.
+    /// Tracks creature kills.
     ///
-    /// We patch Character.Damage as a prefix that captures whether the target was
-    /// alive before the hit, and a postfix that, if it just died, attributes the
-    /// kill to the HitData's attacker. This is more reliable than patching
-    /// OnDeath because HitData carries the attacker reference directly.
+    /// The death is detected in Character.OnDeath on the client or server that OWNS
+    /// the creature, because only the owner knows when a hit was fatal
+    /// (Character.Damage just sends RPC_Damage to the owner). The attacker comes from
+    /// the creature's last hit. If the attacker is this machine's player the kill is
+    /// credited here; otherwise a routed RPC asks the attacker's client to credit it
+    /// (see <see cref="KillCreditService"/>). A Lord's death also ends its world
+    /// event and plays its death FX here, once.
     ///
-    /// Only the local player's counter is updated to avoid double-counting in MP.
     /// Prefab match uses gameObject.name with "(Clone)" stripped, because
     /// Character.m_name is a localization token (e.g. "$enemy_neck").
     /// </summary>
-    [HarmonyPatch(typeof(Character), "Damage")]
-    public static class Character_Damage_Patch
+    [HarmonyPatch(typeof(Character), nameof(Character.OnDeath))]
+    public static class Character_OnDeath_KillTracker
     {
+        // OnDeath destroys the creature, but Unity defers that to the end of the
+        // frame, so remember what was handled in case it is called twice.
+        private static readonly HashSet<ZDOID> Handled = new HashSet<ZDOID>();
+
         [HarmonyPrefix]
-        public static void Prefix(Character __instance, out bool __state)
+        public static void Prefix(Character __instance, ZNetView ___m_nview, HitData ___m_lastHit)
         {
-            __state = __instance != null && __instance.GetHealth() > 0f;
+            // A failure here must never block the vanilla death.
+            try { Handle(__instance, ___m_nview, ___m_lastHit); }
+            catch (System.Exception ex)
+            {
+                Jotunn.Logger.LogWarning($"[BiomeLords] Kill tracking failed: {ex}");
+            }
         }
 
-        [HarmonyPostfix]
-        public static void Postfix(Character __instance, HitData hit, bool __state)
+        private static void Handle(Character creature, ZNetView nview, HitData lastHit)
         {
             if (!LordConfig.EnableKillTracking.Value) return;
-            if (__instance == null || hit == null) return;
-            if (__instance is Player) return;          // ignore player deaths
-            if (!__state) return;                       // was already dead before this hit
-            if (__instance.GetHealth() > 0f) return;    // didn't die from this hit
+            if (creature == null || creature is Player) return;   // ignore player deaths
+            if (nview == null || !nview.IsValid() || !nview.IsOwner()) return;
+            if (!Handled.Add(nview.GetZDO().m_uid)) return;
 
-            string prefabName = StripClone(__instance.gameObject.name);
+            string prefabName = StripClone(creature.gameObject.name);
+            string lordId = RegisteredLords.LordIdFor(creature);
 
-            // If a Lord just died: end event, play a death sequence, reset kills.
-            if (RegisteredLords.IsLord(__instance))
+            // A Lord died: end its event and play the death sequence.
+            if (RegisteredLords.IsLord(creature))
             {
-                OnLordDeath(__instance, hit);
+                KillCreditService.BroadcastEventEnd(RegisteredLords.EventFor(creature));
+                BiomeLords.Phase1B.LordFx.PlayDeath(lordId ?? "neck_lord", creature.transform.position);
             }
 
-            var lord = LordRegistry.FindByKillTarget(prefabName);
-            if (lord == null) return;
+            if (lordId == null && LordRegistry.FindByKillTarget(prefabName) == null) return;
+            if (lastHit == null) return;
 
-            var attacker = hit.GetAttacker() as Player;
-            if (attacker == null) return;
-            if (attacker != Player.m_localPlayer) return;
-
-            int total = KillStore.Increment(attacker, prefabName);
-
-            if (LordConfig.DebugLogging.Value)
-            {
-                int progress = KillStore.SumFor(attacker, lord.KillTargets);
-                int req = LordConfig.KillRequirement(lord.Id);
-                Jotunn.Logger.LogInfo(
-                    $"[BiomeLords] {attacker.GetPlayerName()} killed {prefabName} " +
-                    $"({total} of this type). {lord.DisplayName}: {progress}/{req}.");
-            }
-        }
-
-        /// <summary>
-        /// Death sequence: end world event, reset the kill counter on the killing
-        /// player, and play a multi-layered VFX burst.
-        /// </summary>
-        private static void OnLordDeath(Character lord, HitData hit)
-        {
-            var pos = lord.transform.position;
-
-            // 1. End the event tied to this Lord.
-            var lordEvent = RegisteredLords.EventFor(lord);
-            if (lordEvent != null)
-            {
-                var sys = RandEventSystem.instance;
-                var current = sys?.GetCurrentRandomEvent();
-                if (current != null && current.m_name == lordEvent)
-                {
-                    sys.ResetRandomEvent();
-                    if (LordConfig.DebugLogging.Value)
-                        Jotunn.Logger.LogInfo($"[BiomeLords] Ended event {lordEvent} on Lord death.");
-                }
-            }
-
-            // 2. Reset kill counts AND record the kill as a unique-key so the
-            //    player can claim this Lord's Forsaken Power at a pedestal.
-            var killer = hit?.GetAttacker() as Player;
-            if (killer != null && killer == Player.m_localPlayer)
-            {
-                var lordId = RegisteredLords.LordIdFor(lord);
-                var def = lordId != null ? LordRegistry.ById(lordId) : null;
-                if (def != null)
-                {
-                    killer.AddUniqueKey(BiomeLords.Phase1C.PowerClaimSystem.DefeatKey(def.Id));
-                    LordDefeatStore.RecordDefeat(def.Id);
-
-                    foreach (var t in def.KillTargets) KillStore.Set(killer, t, 0);
-                    killer.Message(MessageHud.MessageType.Center,
-                        $"The hunt resets. Prove yourself again to summon the {def.DisplayName}.");
-
-                    // Auto-award this Lord's Forsaken Power (replaces current GP).
-                    BiomeLords.Phase1C.PowerClaimSystem.GrantOnDefeat(killer, def.Id);
-
-                    if (LordConfig.DebugLogging.Value)
-                        Jotunn.Logger.LogInfo($"[BiomeLords] Reset kill counters for {def.Id}, recorded defeat, awarded GP.");
-                }
-            }
-
-            // Per-Lord themed death FX (forest roots for Greydwarf, water splash for Neck, etc.)
-            var lordIdForFx = RegisteredLords.LordIdFor(lord) ?? "neck_lord";
-            BiomeLords.Phase1B.LordFx.PlayDeath(lordIdForFx, pos);
+            KillCreditService.CreditAttacker(lastHit.m_attacker, prefabName, lordId ?? "");
         }
 
         private static string StripClone(string n)

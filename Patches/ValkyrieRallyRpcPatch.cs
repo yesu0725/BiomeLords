@@ -18,4 +18,16 @@ namespace BiomeLords.Patches
             ValkyrieRallyService.RegisterRpc();
         }
     }
+
+    /// <summary>Registers the kill-credit and Lord event-end RPCs, on clients and
+    /// on the dedicated server, the same way.</summary>
+    [HarmonyPatch(typeof(Game), "Start")]
+    public static class Game_Start_KillCreditRpc
+    {
+        [HarmonyPostfix]
+        public static void Postfix()
+        {
+            KillCreditService.RegisterRpc();
+        }
+    }
 }

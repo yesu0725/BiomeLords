@@ -14,18 +14,19 @@ See also: [systems.md](systems.md), [architecture.md](architecture.md)
 
 ### `KillTrackerPatch` (`Patches/KillTrackerPatch.cs`)
 
-**Target:** `Character.Damage` prefix + postfix  
+**Target:** `Character.OnDeath` prefix, acting only on the creature's owner (0.6.17)  
 **What it does:**
-- Prefix captures whether the target was alive before the hit.
-- Postfix, if the target just died, attributes the kill to the HitData attacker.
-- For regular kill-target creatures: increments `KillStore` for the relevant Lord.
-- For Lord deaths (`RegisteredLords.IsLord`): calls `OnLordDeath` which —
-  1. Ends the tied world event via `RandEventSystem.ResetRandomEvent()`
-  2. Adds `PowerClaimSystem.DefeatKey(def.Id)` as a player unique key (FP claim token)
-  3. Calls `LordDefeatStore.RecordDefeat(def.Id)` to persist the defeat for scaling
-  4. Resets the Lord's kill counters via `KillStore`
-  5. Auto-grants the Lord's Forsaken Power via `PowerClaimSystem.GrantOnDefeat`
-  6. Plays the per-Lord themed death VFX
+
+- Takes the attacker from the creature's last hit. A local attacker is credited directly; a
+  remote one gets the routed RPC `BiomeLords_KillCredit` (prefab, Lord id) from
+  `Phase1D/KillCreditService.cs`, which checks both before crediting.
+- Regular kill-target creatures: increments `KillStore` for the relevant Lord.
+- Lord deaths, on the owner: `BiomeLords_LordEventEnd` to everybody (ends the tied world
+  event) and the per-Lord death VFX.
+- Lord deaths, on the killer's client: adds `PowerClaimSystem.DefeatKey(def.Id)`, calls
+  `LordDefeatStore.RecordDefeat`, resets the Lord's kill counters and grants the Forsaken Power.
+- Known limit: a kill finished by burning or poison ticks has no attacker on the last hit and
+  is not credited (same as before 0.6.17).
 
 **Gated by:** `LordConfig.EnableKillTracking`
 
