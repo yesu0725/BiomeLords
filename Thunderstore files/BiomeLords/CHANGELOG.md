@@ -2,8 +2,6 @@
 
 ## 0.6.17
 
-*In-game test pending.*
-
 - **Fixed: kills and Lord rewards could be lost in multiplayer.** A killing blow did not always count when another player's game, or the server, was handling the creature. Kills now count for the player who landed the last hit, including the Forsaken Power and defeat record for a Lord.
 - A Lord's death now ends its event and plays its death effects even when the last blow came from something other than a player.
 - **Update every client and the server.** 0.6.16 and 0.6.17 can still connect to each other, but the fix only works when both the player who lands the blow and whoever is handling the creature are on 0.6.17.
