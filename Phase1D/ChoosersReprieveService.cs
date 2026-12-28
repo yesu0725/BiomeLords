@@ -61,14 +61,23 @@ namespace BiomeLords.Phase1D
 
         private static double Now => ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : 0d;
 
-        /// <summary>Seconds until the reprieve is ready again (0 = ready). Clamped to
-        /// the configured cooldown, so a stamp from another world (whose clock is far
-        /// ahead) or from a longer old setting never locks it out for longer.</summary>
+        /// <summary>Seconds until the reprieve is ready again (0 = ready). A stamp from
+        /// another world (whose clock is far ahead) or from a longer old setting is pulled
+        /// back to one configured cooldown from now and saved. Only clamping the returned
+        /// number is not enough: the old stamp would keep it at a full cooldown forever.</summary>
         public static float Remaining(Player p)
         {
             if (p?.m_customData == null || !p.m_customData.TryGetValue(ReadyAtKey, out var raw)) return 0f;
             if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var readyAt)) return 0f;
-            return Mathf.Clamp((float)(readyAt - Now), 0f, Cooldown);
+            double left = readyAt - Now;
+            if (left <= 0d) return 0f;
+
+            float cooldown = Cooldown;
+            if (left <= cooldown) return (float)left;
+            // No world clock yet (still connecting): report it, don't rewrite the stamp.
+            if (ZNet.instance != null)
+                p.m_customData[ReadyAtKey] = (Now + cooldown).ToString("R", CultureInfo.InvariantCulture);
+            return cooldown;
         }
 
         /// <summary>
@@ -87,7 +96,10 @@ namespace BiomeLords.Phase1D
 
             // The same number ApplyDamage is about to subtract: armour and resistances
             // are already in the hit; only the world's damage-taken rate is still to come.
-            float incoming = hit.GetTotalDamage() * Game.m_localDamgeTakenRate;
+            // Falls, lava and the boiling Ashlands sea use the untyped m_damage field, which
+            // HitData.ApplyModifier leaves alone, so that part is never scaled by the rate.
+            float untyped  = hit.m_damage.m_damage;
+            float incoming = (hit.GetTotalDamage() - untyped) * Game.m_localDamgeTakenRate + untyped;
             float health   = p.GetHealth();
             if (incoming <= 0f || health - incoming > 0f) return true;
             if (p.InGodMode() || p.InGhostMode()) return true;
@@ -98,6 +110,7 @@ namespace BiomeLords.Phase1D
             float keep = health - 1f;
             if (keep <= 0.1f) return false;   // already at ~1 HP: the whole hit is turned aside
             hit.ApplyModifier(keep / incoming);
+            hit.m_damage.m_damage = untyped * (keep / incoming);
             return true;
         }
 
@@ -134,17 +147,22 @@ namespace BiomeLords.Phase1D
             if (seman == null || p.IsDead()) return;
             ClampShield(seman);
 
-            bool showing = seman.HaveStatusEffect(SpentHash);
+            var icon = seman.GetStatusEffect(SpentHash);
             if (!HasBlessing(p))
             {
-                if (showing) seman.RemoveStatusEffect(SpentHash);
+                if (icon != null) seman.RemoveStatusEffect(SpentHash);
                 return;
             }
-            if (showing) return;
 
             // Half a second of slack so the icon isn't re-added in the frame its own
-            // TTL ran out (float TTL vs double world clock).
+            // TTL ran out (float TTL vs double world clock). An icon that no longer agrees
+            // with the clock (cooldown setting lowered, night slept through) is reset.
             float remaining = Remaining(p);
+            if (icon != null)
+            {
+                if (Mathf.Abs(icon.GetRemaningTime() - remaining) <= 2f) return;
+                if (remaining <= 0.5f) { seman.RemoveStatusEffect(SpentHash); return; }
+            }
             if (remaining > 0.5f) ShowCountdown(p, remaining);
         }
 
@@ -209,6 +227,18 @@ namespace BiomeLords.Phase1D
             if (hit.GetTotalDamage() <= 0f) return;
             var shield = p.GetSEMan()?.GetStatusEffect(ShieldHash);
             if (shield == null) return;
+
+            // Falls, lava and the boiling sea come through RPC_Damage, so the barrier has
+            // already counted them, but it cannot zero their untyped damage. Finish that
+            // here without counting the hit a second time.
+            if (hit.m_hitType == HitData.HitType.Fall
+                || hit.m_hitType == HitData.HitType.AshlandsLava
+                || hit.m_hitType == HitData.HitType.AshlandsOcean)
+            {
+                hit.ApplyModifier(0f);
+                hit.m_damage.m_damage = 0f;
+                return;
+            }
 
             // DoT hits carry no point/direction; the barrier's hit effect needs both.
             if (hit.m_point == Vector3.zero) hit.m_point = p.GetCenterPoint();

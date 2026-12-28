@@ -213,6 +213,11 @@ namespace BiomeLords.Patches
                     line = useLine + $" <color=#a0a0a0>({charges}/{max})</color>";
                 }
             }
+            // The trophy is bound, so vanilla's "[Hold E] Take item" is not true here:
+            // keep only its first line (the pedestal and trophy name).
+            int firstBreak = __result.IndexOf('\n');
+            if (firstBreak >= 0 && __instance.m_canBeRemoved) __result = __result.Substring(0, firstBreak);
+
             // Reminder the trophy is bound until consumed.
             var lockedLine = Localization.instance.Localize("$biomelords_pedestal_lockedhint");
             __result += "\n" + line + "\n<color=#a0a0a0><i>" + lockedLine + "</i></color>";

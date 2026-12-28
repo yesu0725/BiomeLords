@@ -22,7 +22,7 @@ namespace BiomeLords
     {
         public const string ModGUID    = "com.taeguk.BiomeLords";
         public const string ModName    = "BiomeLords";
-        public const string ModVersion = "0.6.17";
+        public const string ModVersion = "0.6.18";
 
         internal static Plugin Instance;
         private Harmony _harmony;

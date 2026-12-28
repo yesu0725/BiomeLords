@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.18
+
+- **Fixed: Chooser's Reprieve did not save you from a fall.** It was used up and you died anyway. A deadly fall, lava or the boiling Ashlands sea now leaves you at 1 HP, like any other killing blow.
+- Valkyrie's Aegis now also holds back falls, lava and the boiling sea while it is up.
+- **Fixed: the Reprieve cooldown could get stuck.** Lowering `ChoosersReprieveCooldown` now shortens a cooldown that is already running, and a character coming from an older world no longer waits forever.
+- A bound trophy no longer shows "Hold E: Take item" on the Lord's Pedestal, because it cannot be taken.
+- 0.6.17 and 0.6.18 can play together. Each player needs 0.6.18 to get the fixes.
+
 ## 0.6.17
 
 - **Fixed: kills and Lord rewards could be lost in multiplayer.** A killing blow did not always count when another player's game, or the server, was handling the creature. Kills now count for the player who landed the last hit, including the Forsaken Power and defeat record for a Lord.
